@@ -13,6 +13,7 @@ const DATE=/^1[34]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const h=()=>cb('منوی اصلی','home');
 export const keyboard=board([cb('دریافت ZIP ساعات کاری','reports')],
   [cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
+  [cb('🔄 به‌روزرسانی الان','fresh')],
   [cb('درخواست به Dot','dot'),cb('وضعیت و نسخه','ver')]);
 export const title='ربات کارکرد فینتو | نسخه '+VERSION;
 export const nav=board([h()]);
@@ -55,7 +56,7 @@ function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
  const range=parseRange(slash(a)+' تا '+slash(b));
  return {range,text:'بازهٔ گزارش: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل ZIP برای این بازه ساخته شود؟',
-   kb:board([cb('دریافت ZIP','zip:'+a+':'+b)],[cb('تغییر بازه','reports'),h()])};
+   kb:board([cb('دریافت ZIP ذخیره‌شده','zip:'+a+':'+b)],[cb('به‌روزرسانی بازه و دریافت ZIP','refresh:'+a+':'+b)],[cb('تغییر بازه','reports'),h()])};
 }
 export function selectMenu(data,now=new Date()) {
  const today=dash(jalali(now));
@@ -67,7 +68,7 @@ export function selectMenu(data,now=new Date()) {
   if(action==='reports')return rangeMenu(now);
   if(action==='dot')return {text:'درخواست‌های آزاد را می‌توانید به‌صورت پیام بفرستید. برای تست این مسیر، دکمهٔ زیر را بزنید.',kb:dots};
   if(action==='ver')return {text:title+'\nتأیید تردد و گزارش مرخصی: ساعت ۱۲ و ۲۱ تهران. صف Dot: هر ۳۰ دقیقه.',kb:nav};
-  if(['recent','leave','probe'].includes(action))return {action};
+  if(['recent','leave','probe','fresh'].includes(action))return {action};
   return null;
  }
  if(action==='q'&&!b){
@@ -82,8 +83,8 @@ export function selectMenu(data,now=new Date()) {
    if(a==='S'&&validDay(b,null,today))return calendar('E',b.slice(0,7),b,today);
    if(a==='E')return datesConfirm(c,b,today);
  }
- if(action==='zip'&&a&&b&&!c&&validDay(a,null,today)&&validDay(b,a,today)){
-   return {action:'zip',range:parseRange(slash(a)+' تا '+slash(b))};
+ if(['zip','refresh'].includes(action)&&a&&b&&!c&&validDay(a,null,today)&&validDay(b,a,today)){
+   return {action,range:parseRange(slash(a)+' تا '+slash(b))};
  }
  return null;
 }
@@ -91,3 +92,5 @@ export function allowedCallback(cb,owner) {
  return typeof cb?.id==='string'&&cb.id.length>0&&cb.id.length<256&&
   String(cb.from?.id)===owner&&cb.message?.chat?.type==='private'&&String(cb.message?.chat?.id)===owner;
 }
+
+export const refreshRange=r=>board([cb('به‌روزرسانی بازه و دریافت ZIP','refresh:'+dash(r.from)+':'+dash(r.to))],[cb('تغییر بازه','reports'),h()]);

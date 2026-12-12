@@ -30,10 +30,10 @@ export class Bale {
   updates(offset){return this.do('getUpdates',{offset,timeout:25,allowed_updates:['message','callback_query']},null,35);}
   answer(id,text){return this.do('answerCallbackQuery',{callback_query_id:id,...(text?{text}:{} )});}
   send(owner,text,reply_markup){return this.do('sendMessage',{chat_id:owner,text,reply_markup,protect_content:true});}
-  archive(owner,data,range){
+  archive(owner,data,range,source){
     const form=new FormData();
     form.set('chat_id',owner); form.set('protect_content','true');
-    form.set('caption',`گزارش ساعات کاری پرسنل فعال | ${range.from} تا ${range.to}`);
+    form.set('caption',`گزارش ساعات کاری پرسنل فعال | ${range.from} تا ${range.to}${source?'\n'+source:''}`);
     form.set('document',new Blob([data],{type:'application/zip'}),`attendance-${range.from.replaceAll('/','-')}-${range.to.replaceAll('/','-')}.zip`);
     return this.do('sendDocument',undefined,form,120);
   }
@@ -61,7 +61,7 @@ export class Finto {
   async requests(range,type,groups,persons) {
     if(!persons.length || !groups.length) throw new Error('filters-empty');
     return rows(await this.get('requests',[
-      ['from',range.from.replaceAll('/','-')],['to',range.to.replaceAll('/','-')],['status','0'],['type[]',type],
+      ['from',range.from.replaceAll('/','-')],['to',range.to.replaceAll('/','-')],['status','0'],...(Array.isArray(type)?type:[type]).map(t=>['type[]',t]),
       ...groups.map(g=>['groups[]',g]),...persons.map(p=>['persons[]',p])
     ]));
   }

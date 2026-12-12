@@ -1,26 +1,51 @@
 import { VERSION,REPORT,allowed,parseRange,shortWindow,workTypes,classify,rowsForArchive } from './core.mjs';
-import {HOME,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu} from './menu.mjs';
+import {HOME,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,refreshRange} from './menu.mjs';
+import {snapshotTime,stamp} from './cache.mjs';
 export { keyboard };
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='تاریخ نامعتبر است. تاریخ‌ها را شمسی و به ترتیب، حداکثر برای ۹۳ روز وارد کنید.';
 
-export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,latest,lookback=31,max=20,now=()=>Date.now()}) {
+export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,latest,cache,lookback=31,max=20,now=()=>Date.now()}) {
   let pendingUntil=0;
-  async function reportRange(range) {
-    let zip;
+  async function reportRange(range,{update=false}={}) {
+    let zip,source;
     try {
-      const people=await finto.persons(true);
-      const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
-      if(!ids.length) {await bale.send(owner,'پرسنل فعالی برای گزارش پیدا نشد.');return;}
-      if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length) throw new Error('invalid-ids');
-      const reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
+      let reports;
+      if(cache){
+        cache.record(range);
+        let snap=cache.work(range);
+        if(update){
+          try {
+            const r=await cache.exact(range);
+            snap=r.snapshot??snap;
+            if(r.status==='busy')await bale.send(owner,'به‌روزرسانی دیگری در حال اجراست. اگر نسخهٔ ذخیره‌شده‌ای باشد، همان ارائه می‌شود.',nav);
+          }catch {
+            if(snap)await bale.send(owner,'فینتو دادهٔ تازه نداد؛ نسخهٔ قبلی با زمان اصلی‌اش ارسال می‌شود.',nav);
+          }
+        }
+        if(!snap){await bale.send(owner,'هنوز داده‌ای برای کل این بازه ذخیره نیست.',refreshRange(range));return;}
+        reports=snap.persons;
+        source=snapshotTime(snap.captured);
+      }else{
+        const people=await finto.persons(true);
+        const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
+        if(!ids.length){await bale.send(owner,'پرسنل فعالی برای گزارش پیدا نشد.',nav);return;}
+        if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)throw new Error('invalid-ids');
+        reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
+      }
+      if(!reports.length){await bale.send(owner,'پرسنل فعالی برای این گزارش ثبت نشده.'+(source?'\n'+source:''),nav);return;}
       zip=await archive({...range,persons:reports});
     } catch {
-      await bale.send(owner,'گزارش کامل و قابل‌تأیید دریافت نشد؛ فایل ناقص ارسال نشد. بازه یا اتصال فینتو را بررسی کنید.');
+      await bale.send(owner,'گزارش کامل و قابل‌تأیید نیست؛ فایل ناقص ارسال نشد.',refreshRange(range));
       return;
     }
-    // Never retry an ambiguous file send.
-    await bale.archive(owner,zip,range);
+    await bale.archive(owner,zip,range,source);
+  }
+  function summaries(result){
+    const x=result?.value,s=x?.status;
+    if(!s)return 'به‌روزرسانی دیگری در جریان است. دادهٔ ذخیره‌شده در دسترس می‌ماند.';
+    const m=(name,val,result)=>name+': '+(val?stamp(val):'هیچ دادهٔ تأییدشده‌ای نیست')+(result==='stale'?' (تازه‌سازی ناموفق؛ نسخهٔ قبلی)':'');
+    return 'وضعیت داده‌های ذخیره‌شده\n'+m('کارکرد',s.hours,x.hours)+'\n'+m('مرخصی',s.leave,x.leave)+'\n'+m('آخرین تأییدهای تردد',s.approval);
   }
   return {
     async callback(query,updateId) {
@@ -30,9 +55,15 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
       if(!v)return;
       pendingUntil=0;
       if(v.text){await bale.send(owner,v.text,v.kb);return;}
-      if(v.action==='zip'){
-        await bale.send(owner,'گزارش بازهٔ '+v.range.from+' تا '+v.range.to+' در حال تهیه است.',nav);
-        await reportRange(v.range);
+      if(v.action==='zip'||v.action==='refresh'){
+        const refreshing=v.action==='refresh';
+        await bale.send(owner,(refreshing?'در حال خواندن تازه از فینتو برای بازهٔ ':'در حال تهیهٔ ZIP از دادهٔ ذخیره‌شده برای بازهٔ ')+v.range.from+' تا '+v.range.to,nav);
+        await reportRange(v.range,{update:refreshing});
+      }else if(v.action==='fresh'){
+        if(!cache){await bale.send(owner,'پایگاه داده هنوز فعال نیست.',nav);return;}
+        await bale.send(owner,'در حال به‌روزرسانی داده‌های کارکرد و مرخصی؛ درخواست‌ها تغییر نمی‌کنند.',nav);
+        try {await bale.send(owner,summaries(await cache.refresh({force:true})),nav);}
+        catch{await bale.send(owner,'به‌روزرسانی انجام نشد؛ دادهٔ قبلی تغییر نکرد.',nav);}
       }else if(v.action==='probe'){
         if(!relay){await bale.send(owner,'مسیر Dot هنوز فعال نیست.',nav);return;}
         const result=relay.enqueue(updateId,'وضعیت نسخه');
@@ -40,7 +71,7 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         if(result==='full')await bale.send(owner,'صف Dot پر است. آزمون ثبت نشد.',nav);
       }else if(v.action==='recent'||v.action==='leave'){
         const result=latest?.(v.action);
-        const texts=Array.isArray(result)&&result.length?result:['هنوز گزارش تأییدشده‌ای از این نوع ثبت نشده است.'];
+        const texts=Array.isArray(result)&&result.length?result:['هنوز گزارش ثبت‌شده‌ای از این نوع نیست.'];
         for(let i=0;i<texts.length;i++)await bale.send(owner,texts[i],i===texts.length-1?nav:undefined);
       }
     },

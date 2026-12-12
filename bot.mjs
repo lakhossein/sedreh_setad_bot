@@ -8,6 +8,7 @@ import { due,VERSION } from './core.mjs';
 import { makeApp } from './app.mjs';
 import { Relay } from './bridge.mjs';
 import { latestProvider } from './latest.mjs';
+import { SnapshotStore,makeCache } from './cache.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 const env=process.env;
 process.umask(0o077);
@@ -55,8 +56,9 @@ async function main(){
   }
   const live=env.APPROVAL_MODE==='browser';
   if(live && (!env.FINTO_UI_CONFIG||!env.FINTO_UI_SESSION)) throw new Error('browser-config');
+  const store=new SnapshotStore(folder),cache=makeCache(store,finto);
   const app=makeApp({
-    owner,bale,finto,latest:latestProvider(folder),relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
+    owner,bale,finto,cache,latest:latestProvider(folder,cache),relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
     lookback:int(env.FINTO_LOOKBACK_DAYS||31,1,93),max:int(env.MAX_APPROVALS||20,1,100),
     archive:doc=>run(env.PDF_PYTHON||'/usr/bin/python3',root+'/render.py',doc,45_000_000,60_000),
     approver:live?async ({id,title,person})=>(await run(env.BROWSER_PYTHON||'python3',root+'/approve.py',
@@ -64,10 +66,15 @@ async function main(){
     attempted:id=>state.attempts.includes(id),
     remember:id=>{state.attempts.push(id);save();}
   });
-  let scanJob=null;
+  let scanJob=null,cacheJob=null,lastCacheCheck=0;
   console.log('Finto/Bale v'+VERSION+' ('+(live?'browser':'preview')+')');
   for(;;){
     if(faulty) throw new Error('state-write-failed');
+    if(!cacheJob&&Date.now()-lastCacheCheck>=5*60_000){
+      lastCacheCheck=Date.now();
+      cacheJob=cache.refresh().then(r=>{if(r.value?.hours==='stale'||r.value?.leave==='stale')console.error('A cached source could not update.');})
+        .catch(()=>console.error('Cached refresh unavailable.')).finally(()=>{cacheJob=null;});
+    }
     const now=new Date(), slot=env.FINTO_SCAN_MODE==='external'?null:due(now);
     if(slot&&slot!==state.last&&!scanJob) {
       state.last=slot;save();

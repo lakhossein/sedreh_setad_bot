@@ -1,5 +1,6 @@
 import { readFileSync,readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {stamp,snapshotTime} from './cache.mjs';
 import { TZ,jalali } from './core.mjs';
 const fa=x=>String(x).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
 function clamp(lines,heading){
@@ -11,8 +12,20 @@ function clamp(lines,heading){
  all.push(batch);
  return all;
 }
-export function latestProvider(state) {
+export function latestProvider(state,cache) {
  return function read(kind){
+  if(cache&&kind==='recent'){
+    const r=cache.approval();
+    return r?[r.data.text+'\nزمان ثبت این گزارش: '+stamp(r.captured)]:[];
+  }
+  if(cache&&kind==='leave'){
+    const r=cache.leave();
+    if(!r)return [];
+    const window=r.range?.from?'\nبازهٔ بررسی '+fa(r.range.from)+' تا '+fa(r.range.to):'';
+    const header='آخرین گزارش مرخصی\n'+snapshotTime(r.captured)+window+'\nدرخواست‌های معلق: '+fa(r.data.count)+'\nاین گزارش فقط خواندنی است.';
+    return clamp(r.data.items.map((p,i)=>fa(i+1)+'. '+p.name+' | '+p.duration+
+     (p.dates?.length?' | '+p.dates.slice(0,2).join(' تا '):'')),header);
+  }
   if(kind==='recent'){
     try{
       const r=JSON.parse(readFileSync(resolve(state,'approval-latest.json'),'utf8'));
