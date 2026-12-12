@@ -1,6 +1,6 @@
 {
   "name": "sedreh-finto-bale",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "test": "node --test",
     "test:instant": "node --test test/performance.test.mjs",
     "diagnose:bale": "node performance-live-probe.mjs",
-    "bench:code": "node performance-by-action.mjs"
+    "bench:code": "node performance-by-action.mjs",
+    "check:release": "node src/quality/release-preflight.mjs && node --test && node performance-by-action.mjs 25"
   }
 }

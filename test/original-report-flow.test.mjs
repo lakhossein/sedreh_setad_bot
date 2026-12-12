@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,unlinkSync,existsSync,readFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,unlinkSync,existsSync,readFileSync,writeFileSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {makeApp} from '../app.mjs';
@@ -86,6 +86,20 @@ test('Missing cached file becomes one durable download job and one acknowledgeme
  assert.deepEqual(db.claim(),{id:'23',range:day,gregorian:{from:'2026-12-12',to:'2026-12-12'}});
 });
 
+test('Asynchronous ZIP verification rejects same-size corruption and symbolic aliases',async t=>{
+ const {db,folder,seed}=fixture(t);
+ seed(day);
+ assert.deepEqual((await db.cachedAsync(day)).bytes,bytes);
+ const file=join(db.location,db.peek(day).name);
+ const modified=Buffer.from(bytes);modified[10]^=1;
+ writeFileSync(file,modified);
+ assert.equal(await db.cachedAsync(day),null);
+ unlinkSync(file);
+ const target=join(folder,'fixture-source');writeFileSync(target,bytes);
+ symlinkSync(target,file);
+ assert.equal(await db.cachedAsync(day),null);
+});
+
 test('A full original download queue is never presented as a successful request',async t=>{
  const {app,events}=fixture(t,{originals:{peek:()=>null,request:()=> 'full'}});
  await app.callback(query('zip',day),24);
@@ -105,7 +119,9 @@ test('An unconfirmed Bale upload is not retried or replaced with regenerated fil
 });
 
 test('Production bot does not expose the legacy hours-report renderer as a fallback',()=>{
- const startup=readFileSync(new URL('../bot.mjs',import.meta.url),'utf8');
+ const launcher=readFileSync(new URL('../bot.mjs',import.meta.url),'utf8');
+ const startup=readFileSync(new URL('../src/services/bot/main.mjs',import.meta.url),'utf8');
+ assert.match(launcher,/src\/services\/bot\/main\.mjs/);
  assert.doesNotMatch(startup,/\brender\.py\b|\barchive\s*:/);
- assert.match(startup,/\boriginals\s*:\s*new OriginalExports/);
+ assert.match(startup,/\boriginals\s*=\s*new OriginalExports/);
 });

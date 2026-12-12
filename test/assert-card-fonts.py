@@ -7,7 +7,8 @@ import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+WORKERS = ROOT / 'src' / 'workers' / 'reports'
+sys.path.insert(0, str(WORKERS))
 from render import I, P, bind, layout_show, pango
 
 # Public Pango serialization has been available since 1.50. Pixel/PNG tests
@@ -48,7 +49,7 @@ def inspect_and_draw(cr, layout):
     layout_show(cr, layout)
 
 
-render = runpy.run_path(str(ROOT / 'render-card.py'))['render']
+render = runpy.run_path(str(WORKERS / 'render-card.py'))['render']
 render.__globals__['layout_show'] = inspect_and_draw
 for kind, title in [('attendance', 'تأیید تردد'), ('leave', 'مرخصی‌های معلق')]:
     observed.clear()

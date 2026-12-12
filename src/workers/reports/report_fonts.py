@@ -5,7 +5,7 @@ from pathlib import Path
 
 from render import C, I, P, S, bind, pango, pc, unref
 
-_FONT_DIR = Path(__file__).resolve().parent / 'fonts' / 'vazirmatn'
+_FONT_DIR = Path(__file__).resolve().parents[3] / 'fonts' / 'vazirmatn'
 REPORT_FONT = b'Vazirmatn'
 REPORT_FONT_BOLD = b'Vazirmatn Bold'
 _CAIRO_FONT_TYPE_FT = 1

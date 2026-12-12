@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Sedreh Finto snapshots independently on this host
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00
+Persistent=true
+Unit=finto-bale-cache.service
+
+[Install]
+WantedBy=timers.target

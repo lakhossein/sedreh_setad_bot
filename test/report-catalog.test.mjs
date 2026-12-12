@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {makeApp} from '../app.mjs';
 import {OriginalExports} from '../original-exports.mjs';
@@ -10,6 +11,7 @@ import {reports,reportKey,titleForReport} from '../report-catalog.mjs';
 import {selectCatalogMenu} from '../catalog-menu.mjs';
 import {keyboard,selectMenu} from '../menu.mjs';
 import {Bale} from '../clients.mjs';
+import {run as runExports} from '../src/services/exports/main.mjs';
 
 const now=new Date('2026-12-12T14:30Z');
 const range={from:'1405/09/01',to:'1405/09/15'};
@@ -169,6 +171,40 @@ test('Single XLSX delivery is a protected original attachment, not a ZIP or rend
  assert.equal(transport[0].get('document').name,'finto-vacation-report-1405-09.xlsx');
  assert.deepEqual(Buffer.from(await transport[0].get('document').arrayBuffer()),fakeZip);
 });
+
+test('Catalog worker validates a claimed job and the bot delivers only asynchronously verified saved bytes',async t=>{
+ const {originals,dir}=setup(t), out=[], docs=[];
+ originals.requestReport(41,vacation);
+ const bale={answer:async()=>{},send:async()=>{},document:async(...args)=>{docs.push(args);return {message_id:9};}};
+ const opts={env:{STATE_DIR:dir,BALE_OWNER_ID:'99'},now:()=>+now,io:{log:x=>out.push(x),error:x=>out.push(x)},
+  fintoFor:()=>assert.fail('Company totals must not read a person roster'),baleFor:()=>bale,
+  read:()=>JSON.stringify(payload(vacation,{month})),pack:async doc=>{
+   assert.equal(doc.kind,'vacation-report');
+   assert.equal(doc.format,'xlsx');
+   assert.deepEqual(doc.metadata.month,month);
+   return fakeZip;
+  }};
+ assert.equal(await runExports({...opts,args:['claim']}),0);
+ assert.deepEqual(JSON.parse(out[0]),{id:'41',...vacation,source:sources(vacation.kind)});
+ assert.equal(await runExports({...opts,args:['submit','41']}),0);
+ assert.equal(docs.length,1);
+ assert.deepEqual(docs[0].slice(0,3),['99',fakeZip,'finto-vacation-report-1405-09.xlsx']);
+ assert.match(docs[0][3],/شمارهٔ پیگیری: 41/);
+ assert.equal(await runExports({...opts,args:['submit','41']}),1);
+ assert.equal(docs.length,1);
+ const app=makeApp({owner:'99',now:()=>+now,originals,bale});
+ await app.callback(qr('v4:cx:vr:1405:9:c'),42);
+ assert.equal(docs.length,2);
+ assert.deepEqual(docs[1].slice(0,3),['99',fakeZip,'finto-vacation-report-1405-09.xlsx']);
+ assert.match(docs[1][3],/شمارهٔ پیگیری: 42/);
+ assert.match(docs[1][3],/زمان دریافت داده:/);
+ writeFileSync(join(originals.location,originals.peekReport(vacation).name),Buffer.alloc(fakeZip.length,1));
+ assert.equal(await originals.cachedReportAsync(vacation),null);
+ await app.callback(qr('v4:cx:vr:1405:9:c'),43);
+ assert.equal(docs.length,2);
+ assert.equal(originals.claim().id,'43');
+});
+
 test('Packager confirms XLSX metadata and preserves vendor bytes; off-by-one/missing filters fail',()=>{
  const script=`
 import importlib.util,io,sys
@@ -223,6 +259,7 @@ p.verify_xlsx_scope('project-report',project,project_meta)
 reject(lambda:p.verify_xlsx_scope('project-report',project,dict(project_meta,personnelCode='108')))
 reject(lambda:p.verify_xlsx_scope('project-report',work,project_meta))
 `;
- const r=spawnSync('/usr/bin/python3',['-B','-c',script,'pack-original.py'],{encoding:'utf8',timeout:5000});
+ const packager=fileURLToPath(new URL('../src/workers/reports/pack-original.py',import.meta.url));
+ const r=spawnSync('/usr/bin/python3',['-B','-c',script,packager],{encoding:'utf8',timeout:5000});
  assert.equal(r.status,0,r.stderr);
 });

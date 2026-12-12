@@ -1,0 +1,17 @@
+[Unit]
+Description=One-shot Sedreh Finto snapshot refresh
+
+[Service]
+Type=oneshot
+User=finto-bale
+Group=finto-bale
+WorkingDirectory=/opt/finto-bale/current
+EnvironmentFile=/etc/finto-bale/settings.env
+UnsetEnvironment=BALE_TOKEN FINTO_UI_SESSION FINTO_UI_CONFIG
+ExecStart=/usr/bin/node /opt/finto-bale/current/cache-cli.mjs auto
+TimeoutStartSec=8min
+StateDirectory=finto-bale
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
