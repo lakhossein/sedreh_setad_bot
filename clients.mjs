@@ -37,6 +37,14 @@ export class Bale {
     form.set('photo',new Blob([data],{type:'image/png'}),'sedreh-summary.png');
     return this.do('sendPhoto',undefined,form,45);
   }
+  document(owner,data,name,caption,mime){
+    if(!/^finto-[a-z0-9_-]+\.(?:zip|xlsx)$/.test(name)||
+       !['application/zip','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(mime))throw new Error('document-format');
+    const form=new FormData();
+    form.set('chat_id',owner);form.set('protect_content','true');form.set('caption',caption);
+    form.set('document',new Blob([data],{type:mime}),name);
+    return this.do('sendDocument',undefined,form,120);
+  }
   archive(owner,data,range,source){
     const form=new FormData();
     form.set('chat_id',owner); form.set('protect_content','true');

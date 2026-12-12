@@ -4,9 +4,14 @@ import {mkdirSync,chmodSync,statSync,existsSync,readFileSync,writeFileSync,renam
 import {createHash} from 'node:crypto';
 import {validRange} from './cache.mjs';
 import {jalali,periodDays} from './core.mjs';
+import {reports,reportKey,selectReport,nameOf,officialId,verifyCatalogProof} from './report-catalog.mjs';
 const ID=/^[1-9]\d{0,15}$/;
 const ORIGIN='https://attendance.finto.ir/performance-audit';
 const ZIP_LIMIT=44_000_000;
+const downloadPath=path=>typeof path==='string'&&/^\/opt\/codex\/downloads\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(path);
+const active="status IN ('queued','claimed','prepared','sending')";
+const held="status IN ('claimed','prepared','sending')";
+
 function idOf(id){
  if(!ID.test(String(id)))throw new Error('invalid-export-id');
  return String(id);
@@ -40,24 +45,92 @@ export class OriginalExports {
     created INTEGER NOT NULL,status TEXT NOT NULL, roster TEXT, touched INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS files (range_key TEXT PRIMARY KEY, captured INTEGER NOT NULL,
     name TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, people INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS catalog_jobs (id TEXT PRIMARY KEY, selection TEXT NOT NULL,
+    created INTEGER NOT NULL,status TEXT NOT NULL, person TEXT, touched INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS catalog_files (selection TEXT PRIMARY KEY, captured INTEGER NOT NULL,
+    name TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, format TEXT NOT NULL);
   `);
  }
+ transaction(run){
+  this.db.exec('BEGIN IMMEDIATE');
+  try{const out=run();this.db.exec('COMMIT');return out;}
+  catch(e){this.db.exec('ROLLBACK');throw e;}
+ }
+ existing(id){
+  return Boolean(this.db.prepare('SELECT id FROM jobs WHERE id=? UNION ALL SELECT id FROM catalog_jobs WHERE id=?').get(id,id));
+ }
+ size(){
+  return this.db.prepare(`SELECT (SELECT COUNT(*) FROM jobs WHERE ${active})+(SELECT COUNT(*) FROM catalog_jobs WHERE ${active}) AS n`).get().n;
+ }
  request(id,range){
-  const r=validRange(range), t=this.now();
-  const count=this.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','claimed','prepared','sending')").get().n;
-  if(count>=20)return 'full';
-  const s=this.db.prepare('INSERT OR IGNORE INTO jobs VALUES(?,?,?,?,?,?,?)').run(idOf(id),r.from,r.to,t,'queued',null,t);
-  return s.changes===1?'queued':'duplicate';
+  const r=validRange(range), t=this.now(), job=idOf(id);
+  return this.transaction(()=>{
+   if(this.existing(job))return 'duplicate';
+   if(this.size()>=20)return 'full';
+   this.db.prepare('INSERT INTO jobs VALUES(?,?,?,?,?,?,?)').run(job,r.from,r.to,t,'queued',null,t);
+   return 'queued';
+  });
+ }
+ requestReport(id,selection){
+  const spec=reportKey(selection), t=this.now(), job=idOf(id);
+  return this.transaction(()=>{
+   if(this.existing(job))return 'duplicate';
+   if(this.size()>=20)return 'full';
+   this.db.prepare('INSERT INTO catalog_jobs VALUES(?,?,?,?,?,?)').run(job,spec,t,'queued',null,t);
+   return 'queued';
+  });
  }
  claim(){
   const t=this.now();
-  // Allow exactly one active browser export. Expired claims are not replayed.
-  this.db.prepare("UPDATE jobs SET status='interrupted', touched=? WHERE status IN ('claimed','prepared') AND touched<?").run(t,t-3600000);
-  this.db.prepare("UPDATE jobs SET status='uncertain', touched=? WHERE status='sending' AND touched<?").run(t,t-3600000);
-  const q=this.db.prepare(`UPDATE jobs SET status='claimed', touched=? WHERE id=(
-   SELECT id FROM jobs WHERE status='queued' AND NOT EXISTS(SELECT 1 FROM jobs WHERE status IN ('claimed','prepared','sending'))
-   ORDER BY created,id LIMIT 1) RETURNING id,from_date,to_date`).get(t);
-  return q?{id:q.id,range:{from:q.from_date,to:q.to_date},gregorian:{from:gregorian(q.from_date),to:gregorian(q.to_date)}}:null;
+  const job=this.transaction(()=>{
+   for(const table of ['jobs','catalog_jobs']){
+    this.db.prepare(`UPDATE ${table} SET status='interrupted', touched=? WHERE status IN ('claimed','prepared') AND touched<?`).run(t,t-3600000);
+    this.db.prepare(`UPDATE ${table} SET status='uncertain', touched=? WHERE status='sending' AND touched<?`).run(t,t-3600000);
+   }
+   if(this.db.prepare(`SELECT id FROM jobs WHERE ${held} UNION ALL SELECT id FROM catalog_jobs WHERE ${held} LIMIT 1`).get())return null;
+   const q=this.db.prepare(`SELECT id,created,'jobs' AS table_key FROM jobs WHERE status='queued'
+    UNION ALL SELECT id,created,'catalog_jobs' FROM catalog_jobs WHERE status='queued'
+    ORDER BY created,id LIMIT 1`).get();
+   if(!q)return null;
+   const table=q.table_key==='jobs'?'jobs':'catalog_jobs';
+   return {table,...this.db.prepare(`UPDATE ${table} SET status='claimed', touched=? WHERE id=? AND status='queued' RETURNING *`).get(t,q.id)};
+  });
+  if(!job)return null;
+  if(job.table==='jobs')return {id:job.id,range:{from:job.from_date,to:job.to_date},gregorian:{from:gregorian(job.from_date),to:gregorian(job.to_date)}};
+  const selection=selectReport(JSON.parse(job.selection)), def=reports[selection.kind];
+  return {id:job.id,...selection,source:def.source,...(selection.range?{gregorian:{from:gregorian(selection.range.from),to:gregorian(selection.range.to)}}:{})};
+ }
+ resolvePerson(id,people){
+  const job=this.db.prepare("SELECT selection FROM catalog_jobs WHERE id=? AND status='claimed' AND person IS NULL").get(idOf(id));
+  const selection=job&&selectReport(JSON.parse(job.selection));
+  if(!selection||!reports[selection.kind].scopes.includes('person'))throw new Error('person-not-expected');
+  const label=selection.scope.person.name;
+  const hits=people.flatMap(p=>{
+   try{
+    const name=nameOf([p.first_name,p.last_name].filter(Boolean).join(' '));
+    const code=String(p.personnel_code??'').trim();
+    return name===label?[{id:p.id,name,...(code?{code}:{})}]:[];
+   }catch{return [];}
+  });
+  if(hits.length!==1||!officialId(hits[0].id)||
+     !/^[\p{L}\p{N}_-]{1,40}$/u.test(hits[0].code??''))
+   throw new Error('person-not-uniquely-verified');
+  const person=hits[0];
+  const saved=this.db.prepare("UPDATE catalog_jobs SET person=?,touched=? WHERE id=? AND status='claimed' AND person IS NULL")
+   .run(JSON.stringify(person),this.now(),idOf(id));
+  if(saved.changes!==1)throw new Error('person-not-held');
+  return person;
+ }
+ catalogJob(id){
+  const job=this.db.prepare("SELECT selection FROM catalog_jobs WHERE id=? AND status='claimed'").get(idOf(id));
+  return job?selectReport(JSON.parse(job.selection)):null;
+ }
+ verifyReportManifest(id,proof){
+  const job=this.db.prepare("SELECT * FROM catalog_jobs WHERE id=? AND status='claimed'").get(idOf(id));
+  if(!job)throw new Error('catalog-job-not-held');
+  const doc=verifyCatalogProof(JSON.parse(job.selection),job.person?JSON.parse(job.person):null,proof,
+   {now:this.now(),gregorian,filePath:downloadPath});
+  return {id:idOf(id),...doc};
  }
  roster(id,people){
   const safe=people.filter(p=>p.is_active===true).map(p=>({id:p.id,name:[p.first_name,p.last_name].filter(Boolean).join(' ')}));
@@ -88,7 +161,7 @@ export class OriginalExports {
    }
    seen.add(e.personId);
    for(const file of [e.pdf,e.xlsx]){
-    if(typeof file!=='string'||!/^\/opt\/codex\/downloads\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(file)||paths.has(file))throw new Error('unexpected-download-path');
+    if(!downloadPath(file)||paths.has(file))throw new Error('unexpected-download-path');
     paths.add(file);
    }
    const clean=person.name.normalize('NFKC').replace(/[^\p{L}\p{M}\p{N} _-]+/gu,'').trim().slice(0,85);
@@ -126,10 +199,44 @@ export class OriginalExports {
   if(digest(bytes)!==r.sha256)return null;
   return {bytes,captured:r.captured,count:r.people};
  }
+ rememberReport(checked,bytes){
+  const spec=selectReport(checked.spec), fmt=reports[spec.kind].format;
+  if(checked.kind!==spec.kind||checked.format!==fmt||!Buffer.isBuffer(bytes)||bytes.length<64||
+     bytes.length>ZIP_LIMIT||bytes.subarray(0,4).toString('hex')!=='504b0304')throw new Error('invalid-catalog-file');
+  const selection=reportKey(spec), sha=digest(bytes), name=sha+'.'+fmt, id=idOf(checked.id);
+  const path=resolve(this.location,name), temp=path+'.'+id+'.tmp';
+  if(!existsSync(path)){
+   writeFileSync(temp,bytes,{flag:'wx',mode:0o600,flush:true});renameSync(temp,path);
+  }
+  this.transaction(()=>{
+   const x=this.db.prepare("UPDATE catalog_jobs SET status='prepared', touched=? WHERE id=? AND selection=? AND status='claimed'")
+    .run(this.now(),id,selection);
+   if(x.changes!==1)throw new Error('catalog-job-not-held');
+   this.db.prepare(`INSERT INTO catalog_files VALUES(?,?,?,?,?,?) ON CONFLICT(selection) DO UPDATE SET
+    captured=excluded.captured,name=excluded.name,sha256=excluded.sha256,size=excluded.size,format=excluded.format
+    WHERE excluded.captured>=catalog_files.captured`).run(selection,checked.captured,name,sha,bytes.length,fmt);
+  });
+  return {bytes,captured:checked.captured,format:fmt};
+ }
+ peekReport(spec){
+  const s=selectReport(spec), fmt=reports[s.kind].format;
+  const r=this.db.prepare('SELECT * FROM catalog_files WHERE selection=? AND captured>=?').get(reportKey(s),this.now()-7*86400000);
+  return r&&r.format===fmt&&/^[0-9a-f]{64}$/.test(r.sha256)&&r.name===r.sha256+'.'+fmt?{...r}:null;
+ }
+ cachedReport(spec){
+  const r=this.peekReport(spec);if(!r)return null;
+  const path=resolve(this.location,r.name);
+  if(!existsSync(path)||statSync(path).size!==r.size||r.size>ZIP_LIMIT)return null;
+  const bytes=readFileSync(path);
+  if(digest(bytes)!==r.sha256)return null;
+  return {bytes,captured:r.captured,format:r.format};
+ }
  mark(id,from,to){
   const transitions={claimed:['failed'],prepared:['sending','failed'],sending:['sent','uncertain']};
   if(!transitions[from]?.includes(to))throw new Error('invalid-transition');
-  const r=this.db.prepare('UPDATE jobs SET status=?, touched=? WHERE id=? AND status=?').run(to,this.now(),idOf(id),from);
+  const job=idOf(id);
+  const table=this.db.prepare('SELECT id FROM catalog_jobs WHERE id=?').get(job)?'catalog_jobs':'jobs';
+  const r=this.db.prepare(`UPDATE ${table} SET status=?, touched=? WHERE id=? AND status=?`).run(to,this.now(),job,from);
   if(r.changes!==1)throw new Error('transition-failed');
  }
  close(){this.db.close();}

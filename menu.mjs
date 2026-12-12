@@ -14,23 +14,34 @@ const M=/^1[34]\d\d-(0[1-9]|1[0-2])$/;
 const DATE=/^1[34]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const h=()=>cb('منوی اصلی','home');
 const back=()=>cb('بازگشت به بازه‌ها','reports');
-export const keyboard=board([cb('فایل‌های ساعات کاری','reports')],
-  [cb('گزارش‌ها','summaries'),cb('درخواست به Dot','dot')],
-  [cb('راهنما و نسخه','ver')]);
+export const keyboard=board([cb('خروجی‌های فینتو','catalog')],
+  [cb('گزارش‌ها','summaries')],[cb('درخواست به Dot','dot')],
+  [cb('راهنما','ver')]);
 export const brand='بازوی ستاد سدره';
 export const handle='sedreh_setad_bot';
 export const title=brand+' | نسخهٔ '+VERSION;
 export const nav=board([h()]);
 export const summaryNav=(action,hasCard)=>hasCard?board([cb('نمای تصویری','visual:'+action)],[cb('بازگشت به گزارش‌ها','summaries')]):board([cb('بازگشت به گزارش‌ها','summaries')]);
+const help=board([cb('نسخهٔ ربات','version')],[h()]);
+const guide=[
+ 'راهنمای بازوی ستاد سدره',
+ 'خروجی‌های فینتو: برای «تردد پرسنل» یا «کارکرد»، بازه را انتخاب کنید. ربات PDF و Excel اصلی را در یک ZIP می‌فرستد.',
+ 'مرخصی: «مرخصی شرکت» یک Excel برای ماه انتخابی است. «ریز سالانهٔ مرخصی» یک Excel برای تمام سال و یک نفر است.',
+ 'پروژه: بازه، نام پروژه و نام پرسنل را وارد کنید. خروجی Excel برای همان پروژه و همان نفر است.',
+ 'دریافت فایل: اگر خروجی همان انتخاب ذخیره شده باشد، زمان دریافت داده در پیام فایل می‌آید. با «دانلود تازه از فینتو» دوباره از فینتو می‌گیرد. برای کارهای طولانی شمارهٔ پیگیری می‌بینید.',
+ 'تردد ناقص: هر روز ساعت ۹ تهران، گزارش از اول ماه شمسی تا دیروز به تفکیک نفر و تاریخ ارسال می‌شود.',
+ 'گزارش‌ها: آخرین تأییدهای تردد و گزارش جداگانهٔ مرخصی را ببینید. ربات در ساعت ۱۲ و ۲۱ تهران بررسی می‌کند و مرخصی را تأیید نمی‌کند.',
+ 'درخواست به Dot: پیامتان را در همین گفت‌وگو بنویسید. برای برگشت به منوی اصلی، «شروع مجدد» پایین صفحه را بزنید یا /start را انتخاب کنید.',
+].join('\n\n');
 const dots=board([cb('آزمون ارتباط با Dot','probe')],[h()]);
-const summaryMenu=board([cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
+const summaryMenu=board([cb('آخرین تأییدهای تردد','recent')],[cb('آخرین گزارش مرخصی','leave')],
   [cb('🔄 به‌روزرسانی الان','fresh')],[h()]);
 export function rangeMenu(now=new Date()) {
   const m=dash(jalali(now)).slice(0,7);
   return {text:'فایل‌های ساعات کاری\nبرای دریافت فایل‌های اصلی PDF و Excel از فینتو، بازه را انتخاب کنید.',kb:board(
-    [cb('امروز','q:today'),cb('دیروز','q:yesterday')],
-    [cb('۷ روز اخیر','q:week'),cb('این ماه تا امروز','q:month')],
-    [cb('انتخاب شروع و پایان','c:S:'+m)],[h()])};
+    [cb('امروز','q:today')],[cb('دیروز','q:yesterday')],
+    [cb('۷ روز اخیر','q:week')],[cb('این ماه تا امروز','q:month')],
+    [cb('انتخاب شروع و پایان','c:S:'+m)],[cb('خروجی‌های فینتو','catalog')])};
 }
 function monthShift(ym,int){
   let [y,m]=ym.split('-').map(Number);
@@ -86,7 +97,7 @@ function calendar(mode,ym,floor,today) {
  if(calendarBounds(previous,floor,today))shift.push(cb('ماه قبل',clickYM(previous)));
  if(calendarBounds(next,floor,today))shift.push(cb('ماه بعد',clickYM(next)));
  const prompt=(mode==='S'?'۱ از ۲ | روز شروع':'۲ از ۲ | روز پایان')+'\n'+monthNames[+m-1]+' '+fa(y)+(floor?'\nشروع: '+fa(slash(floor)):'');
- return {text:prompt,kb:board(...pack,...(shift.length?[shift]:[]),[back()])};
+ return {text:prompt,kb:board(...pack,...shift.map(button=>[button]),[back()])};
 }
 function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
@@ -103,7 +114,8 @@ export function selectMenu(data,now=new Date()) {
   if(action==='reports')return rangeMenu(now);
   if(action==='summaries')return {text:'گزارش‌ها\nآخرین گزارش ذخیره‌شده را ببینید یا داده‌ها را تازه کنید.',kb:summaryMenu};
   if(action==='dot')return {text:'پیامتان را همین‌جا برای Dot بنویسید. پیام‌ها هر ۳۰ دقیقه بررسی می‌شوند.',kb:dots};
-  if(action==='ver')return {text:title+'\nتأیید تردد و گزارش مرخصی: ساعت ۱۲ و ۲۱، به وقت تهران.\nبرای باز کردن دوبارهٔ منو، «شروع مجدد» پایین صفحه را بزنید.',kb:nav};
+  if(action==='ver')return {text:guide,kb:help};
+  if(action==='version')return {text:title,kb:board([cb('بازگشت به راهنما','ver')],[h()])};
   if(['recent','leave','probe','fresh'].includes(action))return {action};
   return null;
  }

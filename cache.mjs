@@ -101,7 +101,7 @@ export class SnapshotStore {
   this.db.prepare("INSERT INTO settings VALUES(?,'confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run('bottom-keyboard:'+owner);
  }
  register(id,kind,range) {
-  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual'].includes(kind))throw new Error('invalid-job');
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual','catalog'].includes(kind))throw new Error('invalid-job');
   const t=this.now();
   const r=range?key(validRange(range)):'';
   return this.db.prepare('INSERT OR IGNORE INTO work_receipts VALUES(?,?,?,?,?,?)').run(String(id),kind,r,'registered',t,t).changes===1;

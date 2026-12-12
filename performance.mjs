@@ -13,7 +13,11 @@ const instantFlow=[
  ['فعال‌سازی اولیهٔ منوی پایین','install','/start'],
  ['دستور /start پس از فعال‌سازی','message','/start'],
  ['شروع مجدد پایین','message','شروع مجدد'],
- ['منوی اصلی','edit','v4:home'],['راهنما و نسخه','edit','v4:ver'],
+ ['منوی اصلی','edit','v4:home'],['راهنما','edit','v4:ver'],['نسخه','edit','v4:version'],
+ ['فهرست خروجی‌های رسمی','edit','v4:catalog'],['انتخاب بازهٔ کارکرد','edit','v4:cat:p'],
+ ['ماه مرخصی شرکت','edit','v4:cat:vr'],['تأیید ماه مرخصی شرکت','edit','v4:cm:vr:1405:9'],
+ ['سال ریز مرخصی','edit','v4:cat:vd'],['گرفتن نام پرسنل','edit','v4:cx:vd:1405:c'],
+ ['تأیید بازهٔ پروژه','edit','v4:cr:pj:q:today'],
  ['ورود به بخش ZIP','edit','v4:reports'],['میان‌بر بازهٔ امروز','edit','v4:q:today'],
  ['انتخاب روز شروع','edit','v4:c:S:1405-09'],['ماه قبل','edit','v4:c:S:1405-08'],
  ['انتخاب روز پایان','edit','v4:d:S:1405-09-10'],
@@ -26,6 +30,8 @@ const receipts=[
  ['آزمون ارتباط با Dot: ثبت درخواست','send','v4:probe'],
  ['ZIP اصلی: ثبت دانلود در نبود فایل','enqueue','v4:zip:1405-09-10:1405-09-21'],
  ['ZIP اصلی: ثبت دانلود تازه','enqueue','v4:refresh:1405-09-10:1405-09-21'],
+ ['کارکرد: ثبت دانلود رسمی','enqueue-work','v4:cr:p:zip:1405-09-10:1405-09-21'],
+ ['مرخصی شرکت: ثبت دانلود رسمی','enqueue-month','v4:cx:vr:1405:9:c'],
 ];
 const fakeOwner='99';
 const tick=Date.parse('2026-12-12T14:30:00Z');
@@ -36,7 +42,7 @@ export function stats(xs){
  if(!sorted.length)throw new Error('no timings');
  return {n:sorted.length,p50:round(sorted[Math.ceil(sorted.length*.5)-1]),
   p95:round(sorted[Math.ceil(sorted.length*.95)-1]),max:round(sorted.at(-1)),
-  pass:sorted.every(m=>Number.isFinite(m)&&m<=DEADLINE_MS)};
+  pass:sorted.every(m=>Number.isFinite(m)&&m<DEADLINE_MS)};
 }
 
 export async function benchmark({samples=12,delay=0}={}){
@@ -44,7 +50,7 @@ export async function benchmark({samples=12,delay=0}={}){
   throw new Error('invalid offline benchmark bounds');
  const directory=mkdtempSync(join(tmpdir(),'finto-instant-bench-'));
  const instant={},receipt={};
- const check={fintoCalls:0,fallbackRenderCalls:0,archiveUploads:0,sends:0,edits:0,answeredCallbacks:0,queuedOriginals:0};
+ const check={fintoCalls:0,fallbackRenderCalls:0,archiveUploads:0,sends:0,edits:0,answeredCallbacks:0,queuedOriginals:0,queuedCatalog:0};
  let originals,store;
  try{
   store=new SnapshotStore(directory,{now:()=>tick});
@@ -64,6 +70,7 @@ export async function benchmark({samples=12,delay=0}={}){
     send:async()=>{check.sends++;await after();return {message_id:42};},
     edit:async()=>{check.edits++;await after();return {message_id:41};},
     archive:async()=>{check.archiveUploads++;throw new Error('Instant route tried uploading an archive');},
+    document:async()=>{check.archiveUploads++;throw new Error('Instant route tried uploading a document');},
    }
   });
   let id=99;
@@ -83,14 +90,17 @@ export async function benchmark({samples=12,delay=0}={}){
     }
     xs.push(performance.now()-start);
     const changes={answers:check.answeredCallbacks-previous.answeredCallbacks,sends:check.sends-previous.sends,edits:check.edits-previous.edits};
-    const expected={install:[0,2,0],message:[0,1,0],edit:[1,0,1],send:[1,1,0],enqueue:[1,1,0],toast:[1,0,0]}[kind];
+    const expected={install:[0,2,0],message:[0,1,0],edit:[1,0,1],send:[1,1,0],enqueue:[1,1,0],'enqueue-work':[1,1,0],'enqueue-month':[1,1,0],toast:[1,0,0]}[kind];
     if([changes.answers,changes.sends,changes.edits].some((x,i)=>x!==expected[i]))
      throw new Error('Wrong offline response pattern: '+label);
-    if(kind==='enqueue'){
+    if(kind.startsWith('enqueue')){
      const job=originals.claim();
-     if(job?.id!==String(id)||job.range.from!=='1405/09/10'||job.range.to!=='1405/09/21')
-      throw new Error('Original export not durably enqueued: '+label);
-     check.queuedOriginals++;
+     const good=kind==='enqueue-month'?job?.kind==='vacation-report'&&job?.month?.year===1405&&job.month.month===9:
+       job?.range?.from==='1405/09/10'&&job.range.to==='1405/09/21'&&
+       (kind==='enqueue-work'?job.kind==='performance':job.kind===undefined);
+     if(job?.id!==String(id)||!good)throw new Error('Original export not durably enqueued: '+label);
+     if(job.kind)check.queuedCatalog++;
+     else check.queuedOriginals++;
      originals.mark(job.id,'claimed','failed'); // clean up the synthetic job, never run a worker
     }
    }

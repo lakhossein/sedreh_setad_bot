@@ -81,7 +81,7 @@ test('Persistent bottom keyboard reset clears text-range state just like /start'
 
 test('Main menu has four entries; report actions and Dot test remain one submenu away',()=>{
  const data=kb=>kb.inline_keyboard.flat().map(b=>b.callback_data);
- assert.deepEqual(data(keyboard),['v4:reports','v4:summaries','v4:dot','v4:ver']);
+ assert.deepEqual(data(keyboard),['v4:catalog','v4:summaries','v4:dot','v4:ver']);
  assert.deepEqual(data(selectMenu('v4:summaries',now).kb),['v4:recent','v4:leave','v4:fresh','v4:home']);
  assert.deepEqual(data(selectMenu('v4:dot',now).kb),['v4:probe','v4:home']);
  assert.deepEqual(selectMenu('v4:start',now).kb,keyboard, 'old inline callbacks remain routable');

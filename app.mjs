@@ -1,12 +1,15 @@
+import {randomBytes} from 'node:crypto';
 import { VERSION,REPORT,allowed,parseRange,jalali,shortWindow,workTypes,classify } from './core.mjs';
 import {HOME,RESTART,bottomKeyboard,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,refreshRange,summaryNav} from './menu.mjs';
 import {snapshotTime,stamp} from './cache.mjs';
+import {selectCatalogMenu,requestScope,confirmScope,catalogNav} from './catalog-menu.mjs';
+import {nameOf,reports,selectReport,titleForReport,documentForReport} from './report-catalog.mjs';
 export { keyboard };
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='بازه نامعتبر است. تاریخ‌ها باید شمسی و به ترتیب، حداکثر تا امروز و برای ۹۳ روز باشند.';
 
-export function makeApp({bale,finto,owner,originals,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,lookback=31,max=20,now=()=>Date.now()}) {
-  let pendingUntil=0;
+export function makeApp({bale,finto,owner,originals,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,projectReports=true,lookback=31,max=20,now=()=>Date.now()}) {
+  let pendingUntil=0,pendingScope=null,scopeConfirm=null;
   const span=range=>range?'\nبازه: '+range.from+' تا '+range.to:'';
   const downloadName='فایل‌های اصلی فینتو | PDF و Excel';
   async function queueExport(updateId,range,alreadyAcknowledged=false){
@@ -42,6 +45,39 @@ export function makeApp({bale,finto,owner,originals,approver,remember,attempted,
       if(!stored){await queueExport(updateId,range,true);return;}
       const delivered=await bale.archive(owner,stored.bytes,range,downloadName+'\n'+snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId);
       if(!Number.isSafeInteger(delivered?.message_id))throw new Error('unconfirmed-delivery');
+    });
+  }
+  async function queueCatalog(updateId,spec,acknowledged=false){
+    let status;
+    try{status=originals.requestReport(updateId,spec);}
+    catch{
+      await bale.send(owner,'ثبت درخواست دانلود قطعی نشد. فایل جایگزین ارسال نشد.',catalogNav);return;
+    }
+    if(status==='duplicate')return;
+    if(status==='full'){
+      await bale.send(owner,'صف دانلود پر است. این درخواست ثبت نشد؛ کمی بعد دوباره امتحان کنید.',catalogNav);return;
+    }
+    if(status!=='queued')throw new Error('invalid-catalog-status');
+    if(!acknowledged)try{
+      await bale.send(owner,titleForReport(spec)+'\nدرخواست ثبت شد و در صف دانلود است.\nشمارهٔ پیگیری: '+updateId,catalogNav);
+    }catch{/* the durable request stands, and an ambiguous receipt is never resent */}
+  }
+  async function reportFromCatalog(updateId,selection,update){
+    const spec=selectReport(selection);
+    if(!originals){
+      await bale.send(owner,'دانلود خروجی اصلی فینتو هنوز فعال نیست.',catalogNav);return;
+    }
+    if(update||!originals.peekReport(spec)){
+      await queueCatalog(updateId,spec);return;
+    }
+    await processAcknowledged(updateId,'catalog',spec.range,async()=>{
+      let stored;
+      try{stored=originals.cachedReport(spec);}catch{/* never trust missing or unverified content */}
+      if(!stored){await queueCatalog(updateId,spec,true);return;}
+      const {name,mime}=documentForReport(spec);
+      const caption=titleForReport(spec)+'\n'+snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId;
+      const delivered=await bale.document(owner,stored.bytes,name,caption,mime);
+      if(!Number.isSafeInteger(delivered?.message_id)||delivered.message_id<1)throw new Error('unconfirmed-catalog-delivery');
     });
   }
   async function showMenu(query,v){
@@ -98,13 +134,28 @@ export function makeApp({bale,finto,owner,originals,approver,remember,attempted,
     async callback(query,updateId) {
       if(!allowedCallback(query,owner)) return;
       const at=new Date(now());
+      const pick=()=>selectCatalogMenu(query.data,at,{projectReports})??selectMenu(query.data,at);
       const v=responseCache&&typeof query.data==='string'&&Buffer.byteLength(query.data)<=64?
-        responseCache.view('menu:'+jalali(at)+':'+query.data,()=>selectMenu(query.data,at)):selectMenu(query.data,at);
+        responseCache.view('menu:'+jalali(at)+':'+query.data,pick):pick();
       try {void Promise.resolve(bale.answer(query.id,v?'در حال پردازش…':'این دکمه دیگر معتبر نیست.')).catch(()=>{});}catch{}
       if(!v)return;
-      pendingUntil=0;
+      pendingUntil=0;pendingScope=null;
+      if(v.action==='catalog-token'){
+        const match=scopeConfirm;
+        if(!match||match.token!==v.token||match.until<now()){
+          await bale.send(owner,'این انتخاب منقضی یا نامعتبر است. گزارش را دوباره انتخاب کنید.',catalogNav);return;
+        }
+        scopeConfirm=null;await reportFromCatalog(updateId,match.spec,match.update);return;
+      }
+      scopeConfirm=null;
       if(v.text){await showMenu(query,v);return;}
-      if(v.action==='zip'||v.action==='refresh'){
+      if(v.action==='catalog-request'){
+        const scopes=reports[v.spec.kind].scopes;
+        if(scopes.length){
+          pendingScope={...v,scopes,choices:{},until:now()+10*60_000};
+          await showMenu(query,requestScope(scopes[0]));
+        }else await reportFromCatalog(updateId,v.spec,v.update);
+      }else if(v.action==='zip'||v.action==='refresh'){
         await reportRange(updateId,v.range,{update:v.action==='refresh'});
       }else if(v.action==='fresh'){
         if(!cache){await bale.send(owner,'پایگاه داده هنوز فعال نیست.',nav);return;}
@@ -138,19 +189,42 @@ export function makeApp({bale,finto,owner,originals,approver,remember,attempted,
       if(!allowed(message,owner)||typeof message.text!=='string') return;
       const text=message.text.trim();
       if(text==='/start'||text==='/version'||text===HOME||text===RESTART){
-        pendingUntil=0;
+        pendingUntil=0;pendingScope=null;scopeConfirm=null;
         if(text==='/start'&&!cache?.bottomReady?.(owner)){
           const installed=await bale.send(owner,'دکمهٔ «شروع مجدد» در منوی پایین همین گفت‌وگوست.',bottomKeyboard);
           if(Number.isSafeInteger(installed?.message_id)&&installed.message_id>0)cache?.markBottom?.(owner);
         }
         await bale.send(owner,title,keyboard);
       } else if(text==='/cancel') {
-        pendingUntil=0;
+        pendingUntil=0;pendingScope=null;scopeConfirm=null;
         await bale.send(owner,'گزارش لغو شد.',keyboard);
       } else if(text===REPORT||text==='/report'){
+        pendingScope=null;scopeConfirm=null;
         pendingUntil=now()+10*60_000;
         const m=rangeMenu(new Date(now()));
         await bale.send(owner,m.text+'\n'+rangeHint,m.kb);
+      } else if(pendingScope?.until>=now()){
+        const step=pendingScope, scope=step.scopes.find(key=>!step.choices[key]);
+        let name;
+        try{
+          name=nameOf(text);
+          if(name.startsWith('/'))throw new Error('scope-command');
+        }catch{
+          await bale.send(owner,'نام واردشده معتبر نیست. نام را دقیقاً مثل فینتو بنویسید.',catalogNav);return;
+        }
+        step.choices[scope]={name};
+        const next=step.scopes.find(key=>!step.choices[key]);
+        if(next){
+          step.until=now()+10*60_000;
+          const view=requestScope(next);
+          await bale.send(owner,view.text,view.kb);return;
+        }
+        pendingScope=null;
+        const spec=selectReport({...step.spec,scope:step.choices});
+        const token=randomBytes(8).toString('hex');
+        scopeConfirm={spec,token,update:step.update,until:now()+10*60_000};
+        const view=confirmScope(spec,token);
+        await bale.send(owner,view.text,view.kb);
       } else if(pendingUntil>now()) {
         let range;
         try {range=parseRange(text);if(range.to>jalali(new Date(now())))throw new Error('future-date');} catch {await bale.send(owner,rangeError);return;}

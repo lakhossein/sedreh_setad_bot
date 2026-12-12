@@ -48,3 +48,17 @@ test('Card renderer rejects unknown, private, malformed and oversized input with
     assert.doesNotMatch(String(result.stderr), /Employee should not appear/);
   }
 });
+
+test('Both PNG reports shape their Persian text with the exact bundled Vazirmatn faces', t => {
+  const check = fileURLToPath(new URL('./assert-card-fonts.py', import.meta.url));
+  const result = spawnSync('/usr/bin/python3', [check], {
+    env: {...process.env, FONTCONFIG_FILE:'/nonexistent-fonts.conf'},
+    timeout: 8000,
+    encoding: 'utf8',
+  });
+  if (result.status === 77) {
+    t.skip('Pango 1.50+ is needed to inspect shaped glyph runs.');
+    return;
+  }
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+});

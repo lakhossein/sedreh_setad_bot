@@ -3,6 +3,8 @@ import { existsSync,mkdirSync,readFileSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { stamp } from './cache.mjs';
 const signature=Buffer.from('89504e470d0a1a0a','hex');
+// Font/layout changes need a new key even when the captured data did not change.
+const rendererRevision='vazirmatn-1\0';
 export function visualProvider(state,cache,render) {
  const folder=resolve(state,'report-cards');
  mkdirSync(folder,{recursive:true,mode:0o700});
@@ -17,7 +19,7 @@ export function visualProvider(state,cache,render) {
  function object(k){
   const data=payload(k);
   if(!data)return null;
-  const id=createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,24);
+  const id=createHash('sha256').update(rendererRevision).update(JSON.stringify(data)).digest('hex').slice(0,24);
   return {id,data};
  }
  function valid(bytes){

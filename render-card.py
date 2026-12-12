@@ -10,9 +10,11 @@ import sys
 from render import (
     C, D, I, P, Write, bind, cairo, create, destroy, destroy_surface, fill,
     font_free, font_new, font_size, layout_align, layout_ellipsize, layout_font,
-    layout_new, layout_set, layout_show, layout_single, layout_width, move, pango,
+    layout_set, layout_show, layout_single, layout_width, move, pango,
     rect, rgb, unref,
 )
+
+from report_fonts import REPORT_FONT, REPORT_FONT_BOLD, new_layout, new_report_context
 
 W, H = 720, 444
 MAX_INPUT = 2048
@@ -60,6 +62,7 @@ def render(raw):
     leave = kind == 'leave'
     surf = image(0, W, H)  # Cairo's premultiplied ARGB32.
     cr = create(surf)
+    context = None
 
     def ink(hex_value):
         rgb(cr, *color(hex_value))
@@ -91,8 +94,8 @@ def render(raw):
         stroke(cr)
 
     def label(words, x, y, w, size, hex_value, bold=False, align=2):
-        layout = layout_new(cr)
-        font = font_new(b'Noto Sans Arabic Bold' if bold else b'Noto Sans Arabic')
+        layout = new_layout(context)
+        font = font_new(REPORT_FONT_BOLD if bold else REPORT_FONT)
         font_size(font, size * 1024)
         layout_font(layout, font)
         font_free(font)
@@ -120,6 +123,7 @@ def render(raw):
             rule([(x - 23, y + 1), (x - 8, y + 16), (x + 25, y - 18)], stroke_color, 5)
 
     try:
+        context = new_report_context(cr)
         ink('F2F6F3')
         rect(cr, 0, 0, W, H)
         fill(cr)
@@ -143,7 +147,8 @@ def render(raw):
         rule([(56, 352), (663, 352)], 'E4EBE6', 1)
         disc(651, 383, 4, '408267')
         label('زمان ثبت داده‌ها · تهران', 359, 367, 280, 17, '456356')
-        label(when, 55, 367, 298, 19, '174F3C', True, 0)
+        # Keep the date, then time, in their original order within the RTL card.
+        label(f'\u2066{when}\u2069', 55, 367, 298, 19, '174F3C', True, 0)
 
         buf = io.BytesIO()
 
@@ -159,6 +164,8 @@ def render(raw):
             raise RuntimeError('PNG encoding failed')
         return buf.getvalue()
     finally:
+        if context:
+            unref(context)
         destroy(cr)
         destroy_surface(surf)
 
