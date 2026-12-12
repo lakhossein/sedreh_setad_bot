@@ -52,3 +52,17 @@ test('Interactive entry point goes through active staff and never generates ZIP 
  assert.match(sent.at(-1)[1],/ثبت شد و در صف پردازش Dot/);
  assert.equal(handled.length,5);
 });
+
+
+test('Start again is a main-menu button and clears text-range state just like /start',async()=>{
+ const sent=[];const reads=[];
+ const app=makeApp({owner:'7',now:()=>+now,finto:{persons:async()=>{reads.push(1);return[];}},
+  bale:{answer:async()=>{},send:async(id,text,kb)=>sent.push({text,kb})},archive:async()=>Buffer.from('zip')});
+ const m=text=>({text,date:Math.floor(+now/1000),chat:{type:'private',id:7},from:{id:7}});
+ await app.message(m('/report'),10);
+ await app.callback(callback('v4:start'),11);
+ assert.deepEqual(sent.at(-1).kb,keyboard);
+ assert.ok(keyboard.inline_keyboard.flat().some(b=>b.callback_data==='v4:start'));
+ await app.message(m('1405/09/01 تا 1405/09/02'),12);
+ assert.equal(reads.length,0);
+});

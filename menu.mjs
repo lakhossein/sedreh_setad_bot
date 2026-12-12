@@ -14,7 +14,8 @@ const h=()=>cb('منوی اصلی','home');
 export const keyboard=board([cb('دریافت ZIP ساعات کاری','reports')],
   [cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
   [cb('🔄 به‌روزرسانی الان','fresh')],
-  [cb('درخواست به Dot','dot'),cb('وضعیت و نسخه','ver')]);
+  [cb('درخواست به Dot','dot'),cb('وضعیت و نسخه','ver')],
+  [cb('🔁 شروع مجدد','start')]);
 export const title='ربات کارکرد فینتو | نسخه '+VERSION;
 export const nav=board([h()]);
 const dots=board([cb('آزمون ارتباط با Dot','probe')],[h()]);
@@ -64,7 +65,7 @@ export function selectMenu(data,now=new Date()) {
  const [action,a,b,c,...rest]=data.slice(3).split(':');
  if(rest.length)return null;
  if(!a){
-  if(action==='home')return {text:title,kb:keyboard};
+  if(action==='home'||action==='start')return {text:title,kb:keyboard};
   if(action==='reports')return rangeMenu(now);
   if(action==='dot')return {text:'درخواست‌های آزاد را می‌توانید به‌صورت پیام بفرستید. برای تست این مسیر، دکمهٔ زیر را بزنید.',kb:dots};
   if(action==='ver')return {text:title+'\nتأیید تردد و گزارش مرخصی: ساعت ۱۲ و ۲۱ تهران. صف Dot: هر ۳۰ دقیقه.',kb:nav};
