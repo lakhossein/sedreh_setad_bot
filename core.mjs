@@ -1,4 +1,4 @@
-export const VERSION = '0.0.8';
+export const VERSION = '0.0.9';
 export const REPORT = 'گزارش ساعات کاری';
 export const TZ = 'Asia/Tehran';
 export const TIMES = [12, 21];

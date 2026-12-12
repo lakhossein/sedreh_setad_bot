@@ -92,11 +92,13 @@ export class SnapshotStore {
   this.db.prepare("DELETE FROM work_receipts WHERE touched<? AND status IN ('finished','unconfirmed','interrupted')").run(this.now()-30*DAY);
   this.db.exec("DELETE FROM snapshots WHERE kind='hours' AND k<>'rolling' AND k NOT IN (SELECT k FROM snapshots WHERE kind='hours' AND k<>'rolling' ORDER BY captured DESC LIMIT 12)");
  }
- bottomReady(){
-  return this.db.prepare("SELECT value FROM settings WHERE k='bottom-keyboard'").get()?.value==='confirmed';
+ bottomReady(owner){
+  if(!/^[1-9]\d{1,19}$/.test(owner??''))return false;
+  return this.db.prepare("SELECT value FROM settings WHERE k=?").get('bottom-keyboard:'+owner)?.value==='confirmed';
  }
- markBottom(){
-  this.db.prepare("INSERT INTO settings VALUES('bottom-keyboard','confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run();
+ markBottom(owner){
+  if(!/^[1-9]\d{1,19}$/.test(owner??''))throw new Error('invalid-keyboard-owner');
+  this.db.prepare("INSERT INTO settings VALUES(?,'confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run('bottom-keyboard:'+owner);
  }
  register(id,kind,range) {
   if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual'].includes(kind))throw new Error('invalid-job');
@@ -171,8 +173,8 @@ export function makeCache(store,finto,{now=Date.now}={}){
  }
  return {
   work:r=>store.work(r),
-  bottomReady:()=>store.bottomReady(),
-  markBottom:()=>store.markBottom(),
+  bottomReady:owner=>store.bottomReady(owner),
+  markBottom:owner=>store.markBottom(owner),
   register:(id,kind,r)=>store.register(id,kind,r),
   transition:(id,status)=>store.transition(id,status),
   record:r=>store.touch(r),

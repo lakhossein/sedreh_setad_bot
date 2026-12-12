@@ -14,7 +14,7 @@ const M=/^1[34]\d\d-(0[1-9]|1[0-2])$/;
 const DATE=/^1[34]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const h=()=>cb('منوی اصلی','home');
 const back=()=>cb('بازگشت به بازه‌ها','reports');
-export const keyboard=board([cb('دریافت ZIP ساعات کاری','reports')],
+export const keyboard=board([cb('فایل‌های ساعات کاری','reports')],
   [cb('گزارش‌ها','summaries'),cb('درخواست به Dot','dot')],
   [cb('راهنما و نسخه','ver')]);
 export const brand='بازوی ستاد سدره';
@@ -27,7 +27,7 @@ const summaryMenu=board([cb('آخرین تأییدهای تردد','recent'),cb(
   [cb('🔄 به‌روزرسانی الان','fresh')],[h()]);
 export function rangeMenu(now=new Date()) {
   const m=dash(jalali(now)).slice(0,7);
-  return {text:'ساعات کاری\nبازهٔ گزارش را انتخاب کنید.',kb:board(
+  return {text:'فایل‌های ساعات کاری\nبرای دریافت فایل‌های اصلی PDF و Excel از فینتو، بازه را انتخاب کنید.',kb:board(
     [cb('امروز','q:today'),cb('دیروز','q:yesterday')],
     [cb('۷ روز اخیر','q:week'),cb('این ماه تا امروز','q:month')],
     [cb('انتخاب شروع و پایان','c:S:'+m)],[h()])};
@@ -91,8 +91,8 @@ function calendar(mode,ym,floor,today) {
 function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
  const range=parseRange(slash(a)+' تا '+slash(b));
- return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nZIP را از دادهٔ ذخیره‌شده بگیرید یا اول داده را تازه کنید.',
-   kb:board([cb('دریافت ZIP ذخیره‌شده','zip:'+a+':'+b)],[cb('تازه‌سازی و دریافت ZIP','refresh:'+a+':'+b)],[back()])};
+ return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل‌های اصلی PDF و Excel در یک ZIP ارسال می‌شوند. اگر فایل همین بازه ذخیره شده باشد، همان ارسال می‌شود.',
+   kb:board([cb('دریافت ZIP','zip:'+a+':'+b)],[cb('دانلود تازه از فینتو','refresh:'+a+':'+b)],[back()])};
 }
 export function selectMenu(data,now=new Date()) {
  if(typeof data!=='string'||!data.startsWith('v4:')||Buffer.byteLength(data)>64)return null;
@@ -107,6 +107,7 @@ export function selectMenu(data,now=new Date()) {
   if(['recent','leave','probe','fresh'].includes(action))return {action};
   return null;
  }
+ if(action==='visual'&&b===undefined&&['recent','leave'].includes(a))return {action,kind:a};
  const today=dash(jalali(now));
  if(action==='q'&&b===undefined){
    const days={today:0,yesterday:1,week:6};
@@ -130,4 +131,4 @@ export function allowedCallback(cb,owner) {
   String(cb.from?.id)===owner&&cb.message?.chat?.type==='private'&&String(cb.message?.chat?.id)===owner;
 }
 
-export const refreshRange=r=>board([cb('تازه‌سازی و دریافت ZIP','refresh:'+dash(r.from)+':'+dash(r.to))],[back()]);
+export const refreshRange=r=>board([cb('دانلود تازه از فینتو','refresh:'+dash(r.from)+':'+dash(r.to))],[back()]);

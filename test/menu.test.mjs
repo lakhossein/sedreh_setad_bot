@@ -28,36 +28,44 @@ test('Callbacks use authorized owner private chat only',()=>{
  assert.equal(allowedCallback(callback('v4:home',6),'7'),false);
  assert.equal(allowedCallback(callback('v4:home',7,'group'),'7'),false);
 });
-test('Interactive entry point goes through active staff and never generates ZIP before explicit ZIP click',async()=>{
- const sent=[], archives=[], reports=[], handled=[];
- const r={from:'1405/09/01',to:'1405/09/01'}, t={hour:'08',minute:'30'};
- const app=makeApp({owner:'7',now:()=>+now,bale:{answer:async i=>handled.push(i),send:async(...args)=>sent.push(args),
-   archive:async(o,z,range)=>archives.push({o,z,range})},latest:key=>[key==='leave'?'مرخصی: ۰':'۳ مورد تأیید شد.'],
+test('Range navigation only edits the same message; every authorized tap gets a toast',async()=>{
+ const edits=[],sent=[],archives=[],reports=[],handled=[];
+ const r={from:'1405/09/01',to:'1405/09/01'};
+ const app=makeApp({owner:'7',now:()=>+now,bale:{answer:async(...args)=>handled.push(args),send:async(...args)=>sent.push(args),
+   edit:async(...args)=>edits.push(args),archive:async(...args)=>archives.push(args)},
+   latest:key=>[key==='leave'?'مرخصی: ۰':'۳ مورد تأیید شد.'],
    relay:{enqueue(id,body){assert.equal(body,'وضعیت نسخه');return 'queued';}},
-   finto:{persons:async()=>[{id:'p1',personnel_code:'1',first_name:'نام',last_name:'نمونه',is_active:true},{id:'p2',is_active:false}],
-     timesheet:async()=>[{person_id:'p1',timesheet:[{date:r.from,total_time:t}]}]},
-   archive:async req=>{reports.push(req);return Buffer.from('zip');}});
- await app.callback(callback('v4:d:S:1405-09-01'),11);
- await app.callback(callback('v4:d:E:1405-09-01:1405-09-01'),12);
+   originals:{peek:()=>null,request:(id,range)=>{reports.push({id,range});return 'queued';}}});
+ const tap=(data,updateId,owner)=>{
+  const query=callback(data,owner);
+  query.message.message_id=32;
+  return app.callback(query,updateId);
+ };
+ await tap('v4:d:S:1405-09-01',11);
+ await tap('v4:d:E:1405-09-01:1405-09-01',12);
+ assert.deepEqual(edits.map(x=>x.slice(0,2)),[['7',32],['7',32]]);
+ assert.equal(sent.length,0);
+ assert.equal(reports.length,0);
+ await tap('v4:zip:1405-09-01:1405-09-01',13,99);
+ assert.equal(reports.length,0);
+ await tap('v4:zip:1405-09-01:1405-09-01',14);
+ assert.deepEqual(reports,[{id:14,range:r}]);
  assert.equal(archives.length,0);
- await app.callback(callback('v4:zip:1405-09-01:1405-09-01',99),13);
- assert.equal(archives.length,0);
- await app.callback(callback('v4:zip:1405-09-01:1405-09-01'),14);
- assert.equal(archives[0].o,'7');
- assert.deepEqual(archives[0].range,r);
- assert.equal(reports[0].persons.length,1);
- await app.callback(callback('v4:leave'),15);
+ assert.equal(sent.length,1);
+ await tap('v4:leave',15);
  assert.equal(sent.at(-1)[1],'مرخصی: ۰');
- await app.callback(callback('v4:probe'),16);
+ await tap('v4:probe',16);
  assert.match(sent.at(-1)[1],/ثبت شد و در صف پردازش Dot/);
- assert.equal(handled.length,5);
+ await tap('v4:bogus',17);
+ assert.equal(handled.length,6);
+ assert.equal(handled[0][1],'در حال پردازش…');
+ assert.equal(handled.at(-1)[1],'این دکمه دیگر معتبر نیست.');
 });
-
 
 test('Persistent bottom keyboard reset clears text-range state just like /start',async()=>{
  const sent=[];const reads=[];
- const app=makeApp({owner:'7',now:()=>+now,finto:{persons:async()=>{reads.push(1);return[];}},
-  bale:{answer:async()=>{},send:async(id,text,kb)=>sent.push({text,kb})},archive:async()=>Buffer.from('zip')});
+ const app=makeApp({owner:'7',now:()=>+now,originals:{peek:()=>{reads.push(1);return null;}},
+  bale:{answer:async()=>{},send:async(id,text,kb)=>sent.push({text,kb})}});
  const m=text=>({text,date:Math.floor(+now/1000),chat:{type:'private',id:7},from:{id:7}});
  await app.message(m('/report'),10);
  await app.message(m(RESTART),11);
@@ -78,6 +86,8 @@ test('Main menu has four entries; report actions and Dot test remain one submenu
  assert.deepEqual(data(selectMenu('v4:dot',now).kb),['v4:probe','v4:home']);
  assert.deepEqual(selectMenu('v4:start',now).kb,keyboard, 'old inline callbacks remain routable');
  for(const action of ['recent','leave','fresh','probe'])assert.deepEqual(selectMenu('v4:'+action,now),{action});
+ for(const kind of ['leave','recent'])assert.deepEqual(selectMenu('v4:visual:'+kind,now),{action:'visual',kind});
+ assert.equal(selectMenu('v4:visual:fresh',now),null);
  for(const payload of ['v4:fresh:','v4:zip:1405-09-01:1405-09-02:','v4:c:S:1405-09:'])assert.equal(selectMenu(payload,now),null);
 });
 

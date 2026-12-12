@@ -21,14 +21,15 @@ const msg=(text,chat='private',from=9,id=9)=>({text,from:{id:from},chat:{id,type
 const ok=data=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
 
 function fixture(opts={}){
- const sent=[], docs=[], calls=[], saved=[];
- const finto={persons:async()=>roster,timesheet:async (r,ids)=>{calls.push(['hours',r,ids]);return records;},
+ const sent=[], exports=[],saved=[];
+ const finto={persons:async()=>roster,
    config:async()=>configs,groups:async()=>[{id:'g'}],
    requests:async()=>[eligible,{...eligible,id:'cc',title:'مرخصی ساعتی'}]};
- const bale={send:async(id,body,kb)=>sent.push({id,body,kb}),archive:async(id,zip,r)=>docs.push({id,zip,r})};
- const app=makeApp({bale,finto,owner:'9',archive:async payload=>{calls.push(['render',payload]);return Buffer.from('ZIP');},
+ const bale={send:async(id,body,kb)=>sent.push({id,body,kb})};
+ const originals={peek:()=>null,request:(id,range)=>{exports.push({id,range});return 'queued';}};
+ const app=makeApp({bale,finto,owner:'9',originals,now:()=>+dt,
    configured:['entrance'],remember:id=>saved.push(id),attempted:id=>saved.includes(id),...opts});
- return {app,sent,docs,calls,saved};
+ return {app,sent,exports,saved};
 }
 test('Persian days and strict date range',()=>{
  assert.deepEqual(parseRange('۱۴۰۵/۰۹/۰۱ تا ١٤٠٥-٠٩-٠٢'),range);
@@ -46,21 +47,22 @@ test('No leave category can be enabled',()=>{
  assert.throws(()=>workTypes([category('vacation','entrance','مرخصی')],['entrance']));
  assert.throws(()=>workTypes([...configs,configs[0]],['entrance']));
 });
-test('Only owner private chat and active staff; then ZIP returns in same chat',async()=>{
- const {app,sent,docs,calls}=fixture();
+test('Only owner private chat can request exact-range original files using typed date entry',async()=>{
+ const {app,sent,exports}=fixture();
  await app.message(msg(REPORT,'group'));
  await app.message(msg(REPORT,'private',8));
  assert.equal(sent.length,0);
  await app.message(msg('/start'));
  assert.equal(sent[0].kb.keyboard[0][0].text,'شروع مجدد');
- assert.equal(sent[1].kb.inline_keyboard[0][0].text,'دریافت ZIP ساعات کاری');
+ assert.equal(sent[1].kb.inline_keyboard[0][0].text,'فایل‌های ساعات کاری');
  await app.message(msg(REPORT));
  await app.message(msg('1405/09/02 1405/09/01'));
- assert.equal(docs.length,0);
- await app.message(msg('۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۰۲'));
- assert.deepEqual(calls[0],['hours',range,['a']]);
- assert.equal(calls[1][1].persons.length,1);
- assert.equal(docs[0].id,'9');
+ await app.message(msg('۱۴۰۵/۰۹/۲۲ تا ۱۴۰۵/۰۹/۲۳'));
+ assert.equal(exports.length,0);
+ await app.message(msg('۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۰۲'),50);
+ assert.deepEqual(exports,[{id:50,range}]);
+ assert.equal(sent.at(-1).id,'9');
+ assert.match(sent.at(-1).body,/شمارهٔ پیگیری: 50/);
 });
 test('Out of range, missing day, and unexpected employee block ZIP',()=>{
  assert.throws(()=>rowsForArchive(roster,[{person_id:'b',timesheet:[]}],range));
@@ -120,6 +122,9 @@ test('Finto official request/response; Bale uses multipart ZIP and private desti
  assert.equal(calls[3][1].body.get('chat_id'),'9');
  assert.equal(calls[3][1].body.get('protect_content'),'true');
  assert.match(calls[3][1].body.get('document').name,/\.zip$/);
+ await b.edit('9',8,'متن',{inline_keyboard:[]});
+ assert.match(calls[4][0],/editMessageText$/);
+ assert.deepEqual(JSON.parse(calls[4][1].body),{chat_id:'9',message_id:8,text:'متن',reply_markup:{inline_keyboard:[]}});
 });
 test('Renderer writes a readable Persian PDF in a ZIP from fixture input',()=>{
  const data={...range,persons:rowsForArchive(roster,records,range)};

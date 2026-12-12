@@ -72,26 +72,7 @@ test('Simultaneous refresh attempts yield one lease; expired leases can be recov
  assert.equal((await a).value,1);
  assert.equal((await store.locked('refresh',()=>2)).value,2);
 });
-test('Owner cached ZIP does not fetch through Finto, and includes capture time',async t=>{
- const {store}=fresh(t,()=>t0);
- store.put('hours','rolling',both,data,t0);
- let archives=[],sent=[],expensive=0;
- const finto={persons:async()=>{expensive++;throw new Error('unexpected');}};
- const cache=makeCache(store,finto,{now:()=>t0});
- const app=makeApp({owner:'7',now:()=>t0,cache,finto,
-  archive:async doc=>Buffer.from('a'),
-  bale:{answer:async()=>{},send:async(id,text)=>sent.push(text),
-   archive:async(id,bytes,range,source)=>archives.push({id,range,source})}});
- const msg=data=>({id:'valid',data,from:{id:7},message:{chat:{type:'private',id:7}}});
- await app.callback(msg('v4:zip:1405-09-21:1405-09-21'),1);
- assert.match(archives[0].source,/18:00 تهران/);
- assert.equal(expensive,0);
- await app.callback(msg('v4:zip:1405-09-19:1405-09-19'),2);
- assert.match(sent.at(-1),/هنوز داده‌ای/);
- assert.equal(expensive,0);
-});
-
-test('A slow job is durably acknowledged before processing completes, without repeating the acknowledgement',async t=>{
+test('An on-demand cache refresh is durably acknowledged before processing completes',async t=>{
  const {store}=fresh(t,()=>t0);
  store.put('hours','rolling',both,data,t0);
  const events=[];
@@ -99,11 +80,10 @@ test('A slow job is durably acknowledged before processing completes, without re
  const begun=new Promise(r=>{started=r;});
  const blocked=new Promise(r=>{finish=r;});
  const cache=makeCache(store,{},{now:()=>t0});
+ cache.refresh=async()=>{events.push('work');started();await blocked;return {value:{status:cache.status()}};};
  const app=makeApp({owner:'7',now:()=>t0,cache,
-  archive:async()=>{events.push('work');started();await blocked;return Buffer.from('zip');},
-  bale:{answer:async()=>{},send:async(_,msg)=>events.push(msg),
-   archive:async()=>events.push('sent-zip')}});
- const q={id:'cta',from:{id:7},message:{chat:{type:'private',id:7}},data:'v4:zip:1405-09-21:1405-09-21'};
+  bale:{answer:async()=>{},send:async(_,msg)=>events.push(msg)}});
+ const q={id:'cta',from:{id:7},message:{chat:{type:'private',id:7}},data:'v4:fresh'};
  const job=app.callback(q,999);
  await begun;
  assert.match(events[0],/درخواست شما ثبت شد و در حال پردازش است/);
@@ -114,6 +94,36 @@ test('A slow job is durably acknowledged before processing completes, without re
  assert.equal(events.length,2);
  finish();
  await job;
- assert.equal(events.at(-1),'sent-zip');
+ assert.match(events.at(-1),/وضعیت داده‌های ذخیره‌شده/);
  assert.equal(store.db.prepare('SELECT status FROM work_receipts WHERE id=?').get('999').status,'finished');
+});
+
+test('Bottom keyboard is persisted per owner only after a confirmed message',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'finto-setup-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const first=new SnapshotStore(dir,{now:()=>t0});
+ const texts=[];
+ let installation;
+ const create=store=>makeApp({owner:'99',cache:makeCache(store,{}),now:()=>t0,bale:{
+  send:async(_,msg,kb)=>{texts.push(msg);return kb?.is_persistent?installation:{message_id:10};}
+ }});
+ const p={text:'/start',chat:{id:99,type:'private'},from:{id:99}};
+ let app=create(first);
+ try{
+  await app.message(p,1);
+  assert.equal(first.bottomReady('99'),false);
+  assert.equal(texts.length,2);
+  installation={message_id:4};
+  await app.message(p,2);
+  assert.equal(first.bottomReady('99'),true);
+  assert.equal(texts.length,4);
+ }finally{first.close();}
+ const reopened=new SnapshotStore(dir,{now:()=>t0});
+ try{
+  assert.equal(reopened.bottomReady('99'),true);
+  assert.equal(reopened.bottomReady('98'),false);
+  app=create(reopened);
+  await app.message(p,3);
+  assert.equal(texts.length,5);
+ }finally{reopened.close();}
 });

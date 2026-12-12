@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 
 const api='https://tapi.bale.ai';
 const modes=Object.freeze({
-  getMe:'interactive',getWebhookInfo:'interactive',sendMessage:'interactive',
+  getMe:'interactive',getWebhookInfo:'interactive',sendMessage:'interactive',editMessageText:'interactive',
   answerCallbackQuery:'control',getUpdates:'poll'
 });
 const bulk=new Set(['sendPhoto','sendDocument']);

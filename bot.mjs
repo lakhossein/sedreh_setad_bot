@@ -11,6 +11,7 @@ import { latestProvider } from './latest.mjs';
 import { SnapshotStore,makeCache } from './cache.mjs';
 import { visualProvider } from './visual.mjs';
 import { BackgroundJobs } from './jobs.mjs';
+import { OriginalExports } from './original-exports.mjs';
 import {makeResponseCache} from './response-cache.mjs';
 import { WarmBaleTransport } from './warm-transport.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -69,9 +70,8 @@ async function main(){
   const visual=visualProvider(folder,cache,doc=>run(env.PDF_PYTHON||'/usr/bin/python3',root+'/render-card.py',doc,300000,10000));
   const responseCache=makeResponseCache();
   const app=makeApp({
-    owner,bale,finto,cache,visual,responseCache,background:new BackgroundJobs({parallel:1,capacity:8}),latest:latestProvider(folder,cache),relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
+    owner,bale,finto,cache,visual,responseCache,originals:new OriginalExports(folder),background:new BackgroundJobs({parallel:1,capacity:8}),latest:latestProvider(folder,cache),relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
     lookback:int(env.FINTO_LOOKBACK_DAYS||31,1,93),max:int(env.MAX_APPROVALS||20,1,100),
-    archive:doc=>run(env.PDF_PYTHON||'/usr/bin/python3',root+'/render.py',doc,45_000_000,60_000),
     approver:live?async ({id,title,person})=>(await run(env.BROWSER_PYTHON||'python3',root+'/approve.py',
       {id,title,person:{personnel_code:person.personnel_code}},1024,55_000)).toString().trim()==='verified':null,
     attempted:id=>state.attempts.includes(id),

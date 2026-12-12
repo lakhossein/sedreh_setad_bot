@@ -9,14 +9,14 @@ import sys
 import time
 
 API = 'https://tapi.bale.ai'
-METHODS = {'getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage', 'answerCallbackQuery'}
+METHODS = {'getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage', 'editMessageText', 'answerCallbackQuery'}
 MAX_INPUT = 192 * 1024
 MAX_PAYLOAD = 32 * 1024
 MAX_RESPONSE = 1024 * 1024
 MAX_ID = 2 ** 53 - 1
 WRITER = C.CFUNCTYPE(C.c_size_t, C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p)
 SEEK = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_longlong, C.c_int)
-MUTATING = {'sendMessage', 'answerCallbackQuery'}
+MUTATING = {'sendMessage', 'editMessageText', 'answerCallbackQuery'}
 
 
 class CurlLane:

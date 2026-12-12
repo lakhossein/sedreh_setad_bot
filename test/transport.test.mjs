@@ -54,8 +54,12 @@ test('warms once per lane and shares the interactive process with Bale',async t=
   assert.ok(warm.every(x=>x.newConnections===1));
   const first=await transport.request('getMe');
   assert.equal(first.newConnections,0);
-  const direct=await first.response.json(), adapter=await new Bale(token,transport.fetch).me();
+  const bale=new Bale(token,transport.fetch);
+  const direct=await first.response.json(), adapter=await bale.me();
+  const edited=await bale.edit('9',15,'ویرایش آزمایشی',{inline_keyboard:[]});
   assert.equal(direct.result.pid,adapter.pid);
+  assert.equal(edited.method,'editMessageText');
+  assert.equal(edited.pid,adapter.pid);
 });
 
 test('an active long poll cannot hold up an interactive send or callback answer',async t=>{
@@ -161,7 +165,7 @@ class FakeCurl:
         return 0
     def curl_easy_perform(self,handle):
         o=self.options
-        assert o[10002].value==b'https://tapi.bale.ai/bot123:fixture-only/sendMessage'
+        assert o[10002].value==b'https://tapi.bale.ai/bot123:fixture-only/'+expected.encode('ascii')
         assert o[52].value==0 and o[64].value==1 and o[81].value==2
         assert o[47].value==1 and 10015 not in o
         read,seek,write=o[20012],o[20167],o[20011]
@@ -179,10 +183,13 @@ lane=m.CurlLane.__new__(m.CurlLane)
 lane.token='123:fixture-only'
 lane.h=1
 lane.c=FakeCurl()
-print(json.dumps(lane.post('sendMessage',{'text':'آزمایش'},600)))
+for expected in ('sendMessage','editMessageText','answerCallbackQuery'):
+    print(json.dumps(lane.post(expected,{'text':'آزمایش'},600)))
 `;
   const result=spawnSync('/usr/bin/python3',['-B','-c',fakeCurl,worker],{encoding:'utf8',timeout:3000});
   assert.equal(result.status,0,result.stderr);
-  const {status,body,newConnections}=JSON.parse(result.stdout);
-  assert.deepEqual({status,body,newConnections},{status:200,body:'{"ok":true}',newConnections:0});
+  const rows=result.stdout.trim().split('\n').map(s=>JSON.parse(s));
+  assert.equal(rows.length,3);
+  for(const {status,body,newConnections} of rows)
+    assert.deepEqual({status,body,newConnections},{status:200,body:'{"ok":true}',newConnections:0});
 });

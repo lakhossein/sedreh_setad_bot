@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {benchmark,stats} from '../performance.mjs';
-test('Instant menu paths including bottom restart stay within 500ms without upstream reports',async()=>{
+test('Every offline instantaneous menu/receipt sample stays within 500 ms; no upstream or fallback rendering',async()=>{
  const r=await benchmark({samples:8,delay:0});
- assert.equal(r.pass,true,JSON.stringify(r.instant));
+ assert.equal(r.pass,true,JSON.stringify(r));
  assert.equal(r.checks.fintoCalls,0);
- assert.equal(Object.keys(r.instant).length,8);
+ assert.equal(r.checks.fallbackRenderCalls,0);
+ assert.equal(r.checks.archiveUploads,0);
+ assert.equal(r.checks.queuedOriginals,16);
+ assert.equal(Object.keys(r.instant).length,16);
+ assert.equal(Object.keys(r.receipt).length,3);
+ assert.ok(r.checks.edits>0);
 });
 test('Release ceiling measures the maximum, not just a favorable average',()=>{
  assert.equal(stats([20,50,499,500]).pass,true);
- assert.equal(stats([12,12,12,501]).pass,false);
+ assert.equal(stats([12,12,12,500.001]).pass,false);
 });

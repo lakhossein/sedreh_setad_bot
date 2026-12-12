@@ -22,13 +22,6 @@ function freezeJson(value) {
   return value;
 }
 
-function copyBytes(source) {
-  // A dedicated backing store, not a view into either the cached bytes or Node's shared slab.
-  const target=new Uint8Array(source.byteLength);
-  target.set(source);
-  return Buffer.from(target.buffer);
-}
-
 class TtlLru {
   constructor({ttlMs,maxEntries,maxBytes,now}) {
     this.ttl=integer(ttlMs,0,2_147_483_647);
@@ -79,14 +72,10 @@ class TtlLru {
 /** In-process, read-only response memo. Call only after the request's authorization check. */
 export function makeResponseCache({
   viewTtlMs=2000,maxViewEntries=64,maxViewBytes=512*1024,
-  zipTtlMs=120000,maxZipEntries=6,maxZipBytes=48*1024*1024,maxZipPending=4,
   now=monotonicNow,
 }={}) {
   if(typeof now!=='function')throw new TypeError('Invalid response cache clock');
   const views=new TtlLru({ttlMs:viewTtlMs,maxEntries:maxViewEntries,maxBytes:maxViewBytes,now});
-  const zips=new TtlLru({ttlMs:zipTtlMs,maxEntries:maxZipEntries,maxBytes:maxZipBytes,now});
-  const pendingLimit=integer(maxZipPending,1,64);
-  const pending=new Map();
 
   return Object.freeze({
     // Synchronous JSON view, detached from and not able to mutate the provider's originals.
@@ -109,24 +98,5 @@ export function makeResponseCache({
 
     clearViews(){views.clear();},
 
-    // The caller's key must encode the exact selected range and immutable snapshot identity.
-    async zip(key,render) {
-      checkedKey(key);
-      const found=zips.get(key);
-      if(found)return copyBytes(found.value);
-      let work=pending.get(key);
-      if(!work) {
-        if(pending.size>=pendingLimit)throw new Error('Too many response renders in progress');
-        work=Promise.resolve().then(()=>render()).then(bytes=>{
-          if(!(bytes instanceof Uint8Array)||bytes.byteLength===0)
-            throw new TypeError('Response renderer must return nonempty bytes');
-          const value=copyBytes(bytes);
-          zips.put(key,value,value.byteLength);
-          return value;
-        }).finally(()=>pending.delete(key));
-        pending.set(key,work);
-      }
-      return copyBytes(await work);
-    },
   });
 }

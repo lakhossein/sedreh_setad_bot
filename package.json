@@ -1,6 +1,6 @@
 {
   "name": "sedreh-finto-bale",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "start": "node bot.mjs",
     "test": "node --test",
     "test:instant": "node --test test/performance.test.mjs",
-    "diagnose:bale": "node performance-live-probe.mjs"
+    "diagnose:bale": "node performance-live-probe.mjs",
+    "bench:code": "node performance-by-action.mjs"
   }
 }
