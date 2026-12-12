@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { Bale,Finto } from '../clients.mjs';
+import { makeApp } from '../app.mjs';
+import { parseRange,jalali,due,REPORT,rowsForArchive,workTypes } from '../core.mjs';
+
+const range={from:'1405/09/01',to:'1405/09/02'};
+const roster=[
+  {id:'a',first_name:'رضا',last_name:'آزمایشی',personnel_code:'101',is_active:true},
+  {id:'b',first_name:'دوم',last_name:'غیرفعال',personnel_code:'102',is_active:false}
+];
+const t=(hour,minute)=>({hour,minute});
+const seeded=from=>({date:from,total_time:t(8,15),present_time:t(8,0),shift_duty_time:t(8,0),total_add_work_time:t(0,15),total_absent:t(0,0),private:'never'});
+const records=[{person_id:'a',timesheet:[seeded(range.from),seeded(range.to)]}];
+const category=(category_enName,enName,fa_name)=>({category_enName,category_items:[{enName,fa_name,configs:[{enName,fa_name,is_active:true}]}]});
+const configs=[category('entrance','entrance','تردد دستی'),category('vacation','vacation','مرخصی ساعتی')];
+const eligible={id:'aabb',title:'تردد دستی',status:'0',disable:false,work_flow:[],person:{id:'a',personnel_code:'101'}};
+const dt=new Date('2026-12-12T08:30:00Z');
+const msg=(text,chat='private',from=9,id=9)=>({text,from:{id:from},chat:{id,type:chat}});
+const ok=data=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
+
+function fixture(opts={}){
+ const sent=[], docs=[], calls=[], saved=[];
+ const finto={persons:async()=>roster,timesheet:async (r,ids)=>{calls.push(['hours',r,ids]);return records;},
+   config:async()=>configs,groups:async()=>[{id:'g'}],
+   requests:async()=>[eligible,{...eligible,id:'cc',title:'مرخصی ساعتی'}]};
+ const bale={send:async(id,body,kb)=>sent.push({id,body,kb}),archive:async(id,zip,r)=>docs.push({id,zip,r})};
+ const app=makeApp({bale,finto,owner:'9',archive:async payload=>{calls.push(['render',payload]);return Buffer.from('ZIP');},
+   configured:['entrance'],remember:id=>saved.push(id),attempted:id=>saved.includes(id),...opts});
+ return {app,sent,docs,calls,saved};
+}
+test('Persian days and strict date range',()=>{
+ assert.deepEqual(parseRange('۱۴۰۵/۰۹/۰۱ تا ١٤٠٥-٠٩-٠٢'),range);
+ for(const s of ['۱۴۰۵/۰۹/۳۱ تا ۱۴۰۵/۱۰/۰۱','1405/09/03 1405/09/02','1405/01/01 1405/06/01','1405/12/30 1406/01/01'])
+  assert.throws(()=>parseRange(s));
+ assert.equal(jalali(dt),'1405/09/21');
+});
+test('12:00 and 21:00 Tehran, once per slot key',()=>{
+ assert.equal(due(dt),'1405/09/21-12');
+ assert.equal(due(new Date('2026-12-12T17:30:40Z')),'1405/09/21-21');
+ assert.equal(due(new Date('2026-12-12T17:36:00Z')),null);
+});
+test('No leave category can be enabled',()=>{
+ assert.throws(()=>workTypes(configs,['vacation']));
+ assert.throws(()=>workTypes([category('vacation','entrance','مرخصی')],['entrance']));
+ assert.throws(()=>workTypes([...configs,configs[0]],['entrance']));
+});
+test('Only owner private chat and active staff; then ZIP returns in same chat',async()=>{
+ const {app,sent,docs,calls}=fixture();
+ await app.message(msg(REPORT,'group'));
+ await app.message(msg(REPORT,'private',8));
+ assert.equal(sent.length,0);
+ await app.message(msg('/start'));
+ assert.equal(sent[0].kb.keyboard[0][0].text,REPORT);
+ await app.message(msg(REPORT));
+ await app.message(msg('1405/09/02 1405/09/01'));
+ assert.equal(docs.length,0);
+ await app.message(msg('۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۰۲'));
+ assert.deepEqual(calls[0],['hours',range,['a']]);
+ assert.equal(calls[1][1].persons.length,1);
+ assert.equal(docs[0].id,'9');
+});
+test('Out of range, missing day, and unexpected employee block ZIP',()=>{
+ assert.throws(()=>rowsForArchive(roster,[{person_id:'b',timesheet:[]}],range));
+ assert.throws(()=>rowsForArchive(roster,[{person_id:'a',timesheet:[seeded(range.from)]}],range));
+ assert.throws(()=>rowsForArchive(roster,[{person_id:'a',timesheet:[seeded(range.from),seeded('1405/09/03')]}],range));
+});
+test('Preview does not mutate and sends counts only',async()=>{
+ const {app,sent,saved}=fixture();
+ await app.scan(dt);
+ assert.deepEqual(saved,[]);
+ assert.match(sent[0].body,/حالت آزمایشی/);
+ assert.match(sent[0].body,/واجد شرایط: 1/);
+ assert.doesNotMatch(sent[0].body,/101|aabb/);
+});
+test('Approval only after repeat check and never for leave; cannot repeat same request',async()=>{
+ const hits=[];
+ const {app,sent}=fixture({approver:async r=>{hits.push(r.id);return true;}});
+ await app.scan(dt); await app.scan(dt);
+ assert.deepEqual(hits,['aabb']);
+ assert.match(sent[0].body,/تأیید قطعی: 1/);
+ assert.match(sent[1].body,/تأیید قطعی: 0/);
+});
+test('Ambiguous browser outcome is never retried',async()=>{
+ let actions=0;
+ const {app,sent,saved}=fixture({approver:async()=>{actions++;return false;}});
+ await app.scan(dt); await app.scan(dt);
+ assert.equal(actions,1);
+ assert.deepEqual(saved,['aabb']);
+ assert.match(sent[0].body,/بررسی دستی/);
+});
+test('Multi-stage requests and non-pending statuses untouched',async()=>{
+ let actions=0;
+ const {app}=fixture({approver:async()=>{actions++;return true;},finto:{
+   persons:async()=>roster,config:async()=>configs,groups:async()=>[{id:'g'}],
+   requests:async()=>[{...eligible,work_flow:[{status:0}]},{...eligible,id:'xx',status:'1'}]
+ }});
+ await app.scan(dt);
+ assert.equal(actions,0);
+});
+test('Finto official request/response; Bale uses multipart ZIP and private destination',async()=>{
+ const calls=[];
+ const f=new Finto('fake',async (url,init)=>{calls.push([url,init]);return ok({data:[]});});
+ await f.persons(true);
+ await f.requests(range,'entrance',['g'],['101']);
+ await f.timesheet(range,['a']);
+ assert.match(calls[0][0],/persons\?is_active=1$/);
+ assert.equal(new URL(calls[1][0]).searchParams.get('type[]'),'entrance');
+ assert.equal(calls[2][1].headers.token,'fake');
+ assert.equal(calls[2][1].body,'{"persons":["a"]}');
+ const b=new Bale('123:fake',async(url,init)=>{calls.push([url,init]);return ok({ok:true,result:{message_id:7}});});
+ await b.archive('9',Buffer.from('zip'),range);
+ assert.equal(calls[3][1].body.get('chat_id'),'9');
+ assert.equal(calls[3][1].body.get('protect_content'),'true');
+ assert.match(calls[3][1].body.get('document').name,/\.zip$/);
+});
+test('Renderer writes a readable Persian PDF in a ZIP from fixture input',()=>{
+ const data={...range,persons:rowsForArchive(roster,records,range)};
+ const r=spawnSync(process.env.PDF_PYTHON||'/usr/bin/python3',['render.py'],{input:JSON.stringify(data)});
+ assert.equal(r.status,0,r.stderr.toString());
+ assert.equal(r.stdout.subarray(0,2).toString(),'PK');
+ const inspected=spawnSync('/usr/bin/python3',['-c',
+ 'import sys,io,zipfile; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; assert z.namelist()==["attendance-001.pdf"]; assert z.read(z.namelist()[0]).startswith(b"%PDF-");'],{input:r.stdout});
+ assert.equal(inspected.status,0,inspected.stderr.toString());
+});

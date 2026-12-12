@@ -1,0 +1,94 @@
+import { VERSION,REPORT,allowed,parseRange,shortWindow,workTypes,classify,rowsForArchive } from './core.mjs';
+export const keyboard={keyboard:[[{text:REPORT}]],resize_keyboard:true,is_persistent:true};
+const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
+const rangeError='تاریخ نامعتبر است. تاریخ‌ها را شمسی و به ترتیب، حداکثر برای ۹۳ روز وارد کنید.';
+
+export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,lookback=31,max=20,now=()=>Date.now()}) {
+  let pendingUntil=0;
+  return {
+    async message(message) {
+      if(!allowed(message,owner)||typeof message.text!=='string') return;
+      const text=message.text.trim();
+      if(text==='/start'||text==='/version'){
+        pendingUntil=0;
+        await bale.send(owner,'ربات کارکرد فینتو | نسخه '+VERSION,keyboard);
+      } else if(text==='/cancel') {
+        pendingUntil=0;
+        await bale.send(owner,'گزارش لغو شد.',keyboard);
+      } else if(text===REPORT||text==='/report'){
+        pendingUntil=now()+10*60_000;
+        await bale.send(owner,rangeHint);
+      } else if(pendingUntil>now()) {
+        let range;
+        try {range=parseRange(text);} catch {await bale.send(owner,rangeError);return;}
+        pendingUntil=0;
+        let zip;
+        try {
+          const people=await finto.persons(true);
+          const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
+          if(!ids.length) {await bale.send(owner,'پرسنل فعالی برای گزارش پیدا نشد.');return;}
+          if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length) throw new Error('invalid-ids');
+          const reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
+          zip=await archive({...range,persons:reports});
+        } catch {
+          await bale.send(owner,'گزارش کامل و قابل‌تأیید دریافت نشد؛ فایل ناقص ارسال نشد. بازه یا اتصال فینتو را بررسی کنید.');
+          return;
+        }
+        // Never retry an ambiguous file send.
+        await bale.archive(owner,zip,range);
+      }
+    },
+    async scan(date) {
+      const range=shortWindow(date,lookback);
+      let scan;
+      try {
+        const [cat,people,groups]=await Promise.all([finto.config(),finto.persons(true),finto.groups()]);
+        const enabled=workTypes(cat,configured);
+        if(!enabled.length) throw new Error('no-verified-types');
+        const codes=new Set(people.filter(p=>p.is_active===true&&p.personnel_code).map(p=>String(p.personnel_code)));
+        const gids=groups.map(g=>g.id);
+        if(gids.some(g=>typeof g!=='string'||!g)) throw new Error('invalid-group');
+        const seen=new Set(), candidates=[];
+        let skipped=0,total=0;
+        for(const type of enabled) {
+          const rs=codes.size?await finto.requests(range,type.code,gids,[...codes]):[];
+          total+=rs.length;
+          for(const r of rs) {
+            if(!r?.id||seen.has(r.id)) throw new Error('cross-type-duplicate');
+            seen.add(r.id);
+          }
+          const {eligible,skipped:ignored}=classify(rs,type,codes);
+          for(const r of eligible) candidates.push({r,type});
+          skipped+=ignored.length;
+        }
+        scan={skipped,total,candidates,codes,gids};
+      } catch {
+        await bale.send(owner,'بررسی فینتو تکمیل نشد. فهرست درخواست‌ها یا نوع آن‌ها قابل‌تأیید نبود؛ هیچ درخواستی تغییر نکرد.');
+        return;
+      }
+      let approved=0,unknown=0,knownSkipped=0;
+      let status = approver ? '' : '\nحالت آزمایشی است؛ هیچ درخواستی تغییر نکرد.';
+      if(approver && scan.candidates.length>max) {
+        status='\nتعداد از سقف مجاز هر نوبت بالاتر بود؛ هیچ موردی تغییر نکرد.';
+      } else if(approver) for(const {r,type} of scan.candidates){
+        if(attempted(r.id)){knownSkipped++;continue;}
+        // Verify current type, pending state, identity and lack of hierarchy on Finto
+        // before handing the request to the browser for independent live checks.
+        try{
+          const fresh=await finto.requests(range,type.code,scan.gids,[String(r.person.personnel_code)]);
+          const hit=classify(fresh,type,scan.codes).eligible.filter(x=>x.id===r.id && x.title===r.title &&
+            x.person.id===r.person.id && String(x.person.personnel_code)===String(r.person.personnel_code));
+          if(hit.length!==1) {knownSkipped++; continue;}
+        }catch{status='\nبازبینی قبل از تأیید کامل نشد؛ ادامه متوقف شد.';break;}
+        try{
+          remember(r.id);
+          if(await approver(r)!==true) throw new Error('unverified-approval');
+          approved++;
+        }catch{
+          unknown++;status='\nنتیجهٔ یک مورد نیاز به بررسی دستی دارد. ربات آن را تکرار نمی‌کند و این نوبت را متوقف کرده است.';break;
+        }
+      }
+      await bale.send(owner,`خلاصهٔ فینتو | ${range.from} تا ${range.to}\nدر فهرست: ${scan.total} | واجد شرایط: ${scan.candidates.length}\nتأیید قطعی: ${approved} | نیازمند بررسی یا تغییر نکرده: ${scan.skipped+knownSkipped+unknown}${status}\nمرخصی‌ها تغییر نکردند.`);
+    }
+  };
+}

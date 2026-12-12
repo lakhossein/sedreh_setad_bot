@@ -1,0 +1,22 @@
+[Unit]
+Description=Private Sedreh Finto Bale bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=finto-bale
+Group=finto-bale
+WorkingDirectory=/opt/finto-bale/current
+EnvironmentFile=/etc/finto-bale/settings.env
+ExecStart=/usr/bin/node /opt/finto-bale/current/bot.mjs
+Restart=on-failure
+RestartSec=15
+StateDirectory=finto-bale
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

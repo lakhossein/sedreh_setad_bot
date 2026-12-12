@@ -1,0 +1,9 @@
+.env*
+state/
+*.pdf
+*.zip
+__pycache__/
+.venv/
+settings.env
+session.json
+finto-ui.json
