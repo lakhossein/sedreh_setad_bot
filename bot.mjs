@@ -57,6 +57,7 @@ async function main(){
   const live=env.APPROVAL_MODE==='browser';
   if(live && (!env.FINTO_UI_CONFIG||!env.FINTO_UI_SESSION)) throw new Error('browser-config');
   const store=new SnapshotStore(folder),cache=makeCache(store,finto);
+  store.recoverInterrupted();
   const app=makeApp({
     owner,bale,finto,cache,latest:latestProvider(folder,cache),relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
     lookback:int(env.FINTO_LOOKBACK_DAYS||31,1,93),max:int(env.MAX_APPROVALS||20,1,100),

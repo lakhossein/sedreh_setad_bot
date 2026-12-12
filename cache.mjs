@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { jalali,TZ,shortWindow,rowsForArchive,periodDays,parseRange } from './core.mjs';
 import { leaveReport } from './leave.mjs';
 const HALF_HOUR=30*60_000, DAY=86400000;
+const slot=t=>Math.floor(t/HALF_HOUR);
 const pdate=/^1[34]\d\d\/\d{2}\/\d{2}$/;
 const fold=s=>String(s??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim();
 const key=r=>r.from+':'+r.to;
@@ -51,6 +52,8 @@ export class SnapshotStore {
       to_date TEXT NOT NULL, captured INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind,k));
     CREATE TABLE IF NOT EXISTS watches(k TEXT PRIMARY KEY, from_date TEXT NOT NULL,to_date TEXT NOT NULL, touched INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS leases(k TEXT PRIMARY KEY, token TEXT NOT NULL, until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS work_receipts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, range_key TEXT NOT NULL,
+      status TEXT NOT NULL, registered INTEGER NOT NULL, touched INTEGER NOT NULL);
   `);
   for(const suffix of ['-wal','-shm'])if(existsSync(path+suffix))chmodSync(path+suffix,0o600);
  }
@@ -85,7 +88,21 @@ export class SnapshotStore {
  watched(){return this.db.prepare('SELECT from_date AS "from",to_date AS "to" FROM watches WHERE touched>=? ORDER BY touched DESC LIMIT 3').all(this.now()-7*DAY);}
  prune(){
   this.db.prepare('DELETE FROM watches WHERE touched<?').run(this.now()-7*DAY);
+  this.db.prepare("DELETE FROM work_receipts WHERE touched<? AND status IN ('finished','unconfirmed','interrupted')").run(this.now()-30*DAY);
   this.db.exec("DELETE FROM snapshots WHERE kind='hours' AND k<>'rolling' AND k NOT IN (SELECT k FROM snapshots WHERE kind='hours' AND k<>'rolling' ORDER BY captured DESC LIMIT 12)");
+ }
+ register(id,kind,range) {
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh'].includes(kind))throw new Error('invalid-job');
+  const t=this.now();
+  const r=range?key(validRange(range)):'';
+  return this.db.prepare('INSERT OR IGNORE INTO work_receipts VALUES(?,?,?,?,?,?)').run(String(id),kind,r,'registered',t,t).changes===1;
+ }
+ transition(id,status){
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['processing','finished','unconfirmed','interrupted'].includes(status))throw new Error('invalid-job-state');
+  this.db.prepare('UPDATE work_receipts SET status=?, touched=? WHERE id=?').run(status,this.now(),String(id));
+ }
+ recoverInterrupted(){
+  this.db.prepare("UPDATE work_receipts SET status='interrupted', touched=? WHERE status IN ('registered','processing')").run(this.now());
  }
  async locked(k,fn){
   const token=randomUUID(),t=this.now();
@@ -147,6 +164,8 @@ export function makeCache(store,finto,{now=Date.now}={}){
  }
  return {
   work:r=>store.work(r),
+  register:(id,kind,r)=>store.register(id,kind,r),
+  transition:(id,status)=>store.transition(id,status),
   record:r=>store.touch(r),
   async exact(r) {
    const range=validRange(r);
@@ -158,8 +177,8 @@ export function makeCache(store,finto,{now=Date.now}={}){
    return store.locked('refresh',async()=>{
     importApproval();importLeave();
     const oldHours=store.read('hours','rolling'),oldLeave=store.read('leave','auto');
-    const hoursNeeded=force||!oldHours||now()-oldHours.captured>=HALF_HOUR-90_000;
-    const leaveNeeded=force||!oldLeave||now()-oldLeave.captured>=HALF_HOUR-90_000;
+    const hoursNeeded=force||!oldHours||slot(now())>slot(oldHours.captured);
+    const leaveNeeded=force||!oldLeave||slot(now())>slot(oldLeave.captured);
     const range=shortWindow(new Date(now()),31);
     const results={hours:'unchanged',leave:'unchanged',outside:0};
     if(hoursNeeded){

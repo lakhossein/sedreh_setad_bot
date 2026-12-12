@@ -41,6 +41,23 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
     }
     await bale.archive(owner,zip,range,source);
   }
+  async function processAcknowledged(updateId,kind,range,work){
+    if(cache?.register){
+      const registered=cache.register(updateId,kind,range);
+      if(!registered)return;
+      cache.transition(updateId,'processing');
+    }
+    const span=range?'\nبازه: '+range.from+' تا '+range.to:'';
+    try{await bale.send(owner,'درخواست شما ثبت شد و در حال پردازش است.\nشمارهٔ پیگیری: '+updateId+span,nav);}
+    catch{/* an ambiguous acknowledgement must not be sent twice */}
+    try{
+      await work();
+      cache?.transition?.(updateId,'finished');
+    }catch{
+      cache?.transition?.(updateId,'unconfirmed');
+      await bale.send(owner,'نتیجهٔ درخواست '+updateId+' قطعی نشد. برای جلوگیری از ارسال تکراری، این عملیات خودکار تکرار نمی‌شود.',nav);
+    }
+  }
   function summaries(result){
     const x=result?.value,s=x?.status;
     if(!s)return 'به‌روزرسانی دیگری در جریان است. دادهٔ ذخیره‌شده در دسترس می‌ماند.';
@@ -51,23 +68,23 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
     async callback(query,updateId) {
       if(!allowedCallback(query,owner)) return;
       const v=selectMenu(query.data,new Date(now()));
-      try{await bale.answer(query.id,v?undefined:'این دکمه دیگر معتبر نیست.');}catch{}
+      void Promise.resolve().then(()=>bale.answer(query.id,v?undefined:'این دکمه دیگر معتبر نیست.')).catch(()=>{});
       if(!v)return;
       pendingUntil=0;
       if(v.text){await bale.send(owner,v.text,v.kb);return;}
       if(v.action==='zip'||v.action==='refresh'){
         const refreshing=v.action==='refresh';
-        await bale.send(owner,(refreshing?'در حال خواندن تازه از فینتو برای بازهٔ ':'در حال تهیهٔ ZIP از دادهٔ ذخیره‌شده برای بازهٔ ')+v.range.from+' تا '+v.range.to,nav);
-        await reportRange(v.range,{update:refreshing});
+        await processAcknowledged(updateId,v.action,v.range,()=>reportRange(v.range,{update:refreshing}));
       }else if(v.action==='fresh'){
         if(!cache){await bale.send(owner,'پایگاه داده هنوز فعال نیست.',nav);return;}
-        await bale.send(owner,'در حال به‌روزرسانی داده‌های کارکرد و مرخصی؛ درخواست‌ها تغییر نمی‌کنند.',nav);
-        try {await bale.send(owner,summaries(await cache.refresh({force:true})),nav);}
-        catch{await bale.send(owner,'به‌روزرسانی انجام نشد؛ دادهٔ قبلی تغییر نکرد.',nav);}
+        await processAcknowledged(updateId,'fresh',null,async()=>{
+          const result=await cache.refresh({force:true});
+          await bale.send(owner,summaries(result),nav);
+        });
       }else if(v.action==='probe'){
         if(!relay){await bale.send(owner,'مسیر Dot هنوز فعال نیست.',nav);return;}
         const result=relay.enqueue(updateId,'وضعیت نسخه');
-        if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' در صف Dot ثبت شد. پاسخ در همین ربات می‌آید.',nav);
+        if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' ثبت شد و در صف پردازش Dot است. پاسخ در همین ربات می‌آید.',nav);
         if(result==='full')await bale.send(owner,'صف Dot پر است. آزمون ثبت نشد.',nav);
       }else if(v.action==='recent'||v.action==='leave'){
         const result=latest?.(v.action);
@@ -92,14 +109,14 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         let range;
         try {range=parseRange(text);} catch {await bale.send(owner,rangeError);return;}
         pendingUntil=0;
-        await reportRange(range);
+        await processAcknowledged(updateId,'zip',range,()=>reportRange(range));
       } else if(relay && text && !message.forward_origin && !message.forward_from && !message.forward_from_chat &&
         !message.forward_sender_name && !message.forward_date && !message.is_automatic_forward && !message.via_bot &&
         Number.isSafeInteger(message.date) && now()-message.date*1000>=-60_000 && now()-message.date*1000<=24*60*60_000) {
         const request=text.replace(/^\/dot(?:\s+|$)/u,'').trim();
         if(!request){await bale.send(owner,'بعد از /dot درخواستت را بنویس.');return;}
         const status=relay.enqueue(updateId,request);
-        if(status==='queued')await bale.send(owner,'درخواست '+updateId+' در صف Dot ثبت شد. هنوز انجام نشده.');
+        if(status==='queued')await bale.send(owner,'درخواست '+updateId+' ثبت شد و در صف پردازش Dot است. پس از شروع، در همین گفت‌وگو اطلاع می‌دهم.');
         else if(status==='too-long')await bale.send(owner,'درخواست طولانی است. حداکثر ۳۰۰۰ نویسه بفرستید.');
         else if(status==='full')await bale.send(owner,'صف Dot پر است. این درخواست ثبت نشد.');
       }

@@ -90,3 +90,30 @@ test('Owner cached ZIP does not fetch through Finto, and includes capture time',
  assert.match(sent.at(-1),/هنوز داده‌ای/);
  assert.equal(expensive,0);
 });
+
+test('A slow job is durably acknowledged before processing completes, without repeating the acknowledgement',async t=>{
+ const {store}=fresh(t,()=>t0);
+ store.put('hours','rolling',both,data,t0);
+ const events=[];
+ let started,finish;
+ const begun=new Promise(r=>{started=r;});
+ const blocked=new Promise(r=>{finish=r;});
+ const cache=makeCache(store,{},{now:()=>t0});
+ const app=makeApp({owner:'7',now:()=>t0,cache,
+  archive:async()=>{events.push('work');started();await blocked;return Buffer.from('zip');},
+  bale:{answer:async()=>{},send:async(_,msg)=>events.push(msg),
+   archive:async()=>events.push('sent-zip')}});
+ const q={id:'cta',from:{id:7},message:{chat:{type:'private',id:7}},data:'v4:zip:1405-09-21:1405-09-21'};
+ const job=app.callback(q,999);
+ await begun;
+ assert.match(events[0],/درخواست شما ثبت شد و در حال پردازش است/);
+ assert.match(events[0],/۹۹۹|999/);
+ assert.equal(events[1],'work');
+ assert.equal(store.db.prepare('SELECT status FROM work_receipts WHERE id=?').get('999').status,'processing');
+ await app.callback(q,999);
+ assert.equal(events.length,2);
+ finish();
+ await job;
+ assert.equal(events.at(-1),'sent-zip');
+ assert.equal(store.db.prepare('SELECT status FROM work_receipts WHERE id=?').get('999').status,'finished');
+});

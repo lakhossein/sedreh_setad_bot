@@ -8,6 +8,7 @@ try{
   const [cmd,id]=process.argv.slice(2);
   if(cmd==='claim'){
     const message=queue.claim();
+    if(message)try{await new Bale(process.env.BALE_TOKEN).send(process.env.BALE_OWNER_ID,'درخواست '+message.id+' از صف برداشته شد و در حال بررسی است.');}catch{}
     console.log(JSON.stringify(message));
   }else if(cmd==='reply'){
     const result=await queue.reply(id,readFileSync(0,'utf-8'),new Bale(process.env.BALE_TOKEN));

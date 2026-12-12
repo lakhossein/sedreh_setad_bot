@@ -28,7 +28,7 @@ test('Only fresh, directly authored private owner messages relay; reports still 
  assert.equal(queue.claim(),null);
  await app.message({...fixture,text:'/cancel'},12);
  await app.message({...fixture,text:'/dot درخواست نمونه'},13);
- assert.match(messages.at(-1).text,/هنوز انجام نشده/);
+ assert.match(messages.at(-1).text,/در صف پردازش Dot است/);
  const msg=queue.claim();
  assert.equal(msg.id,'13');
  assert.equal(msg.owner,'99');

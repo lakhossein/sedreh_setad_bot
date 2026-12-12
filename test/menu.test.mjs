@@ -49,6 +49,6 @@ test('Interactive entry point goes through active staff and never generates ZIP 
  await app.callback(callback('v4:leave'),15);
  assert.equal(sent.at(-1)[1],'مرخصی: ۰');
  await app.callback(callback('v4:probe'),16);
- assert.match(sent.at(-1)[1],/در صف Dot ثبت شد/);
+ assert.match(sent.at(-1)[1],/ثبت شد و در صف پردازش Dot/);
  assert.equal(handled.length,5);
 });
