@@ -1,14 +1,15 @@
-import { VERSION,REPORT,allowed,parseRange,shortWindow,workTypes,classify,rowsForArchive } from './core.mjs';
-import {HOME,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,refreshRange} from './menu.mjs';
+import {createHash} from 'node:crypto';
+import { VERSION,REPORT,allowed,parseRange,shortWindow,workTypes,classify,rowsForArchive,jalali } from './core.mjs';
+import {HOME,RESTART,bottomKeyboard,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,refreshRange,summaryNav} from './menu.mjs';
 import {snapshotTime,stamp} from './cache.mjs';
 export { keyboard };
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='تاریخ نامعتبر است. تاریخ‌ها را شمسی و به ترتیب، حداکثر برای ۹۳ روز وارد کنید.';
 
-export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,latest,cache,lookback=31,max=20,now=()=>Date.now()}) {
+export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,lookback=31,max=20,now=()=>Date.now()}) {
   let pendingUntil=0;
   async function reportRange(range,{update=false}={}) {
-    let zip,source;
+    let zip,source,snapshotId;
     try {
       let reports;
       if(cache){
@@ -26,6 +27,7 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         if(!snap){await bale.send(owner,'هنوز داده‌ای برای کل این بازه ذخیره نیست.',refreshRange(range));return;}
         reports=snap.persons;
         source=snapshotTime(snap.captured);
+        snapshotId=snap.captured;
       }else{
         const people=await finto.persons(true);
         const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
@@ -34,7 +36,11 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
       }
       if(!reports.length){await bale.send(owner,'پرسنل فعالی برای این گزارش ثبت نشده.'+(source?'\n'+source:''),nav);return;}
-      zip=await archive({...range,persons:reports});
+      const renderDoc={...range,persons:reports};
+      if(responseCache&&snapshotId!==undefined){
+        const identity=createHash('sha256').update(JSON.stringify(renderDoc)).digest('hex');
+        zip=await responseCache.zip('hours:'+snapshotId+':'+range.from+':'+range.to+':'+identity,()=>archive(renderDoc));
+      }else zip=await archive(renderDoc);
     } catch {
       await bale.send(owner,'گزارش کامل و قابل‌تأیید نیست؛ فایل ناقص ارسال نشد.',refreshRange(range));
       return;
@@ -42,21 +48,35 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
     await bale.archive(owner,zip,range,source);
   }
   async function processAcknowledged(updateId,kind,range,work){
-    if(cache?.register){
-      const registered=cache.register(updateId,kind,range);
-      if(!registered)return;
-      cache.transition(updateId,'processing');
-    }
+    if(cache?.register&&!cache.register(updateId,kind,range))return;
     const span=range?'\nبازه: '+range.from+' تا '+range.to:'';
-    try{await bale.send(owner,'درخواست شما ثبت شد و در حال پردازش است.\nشمارهٔ پیگیری: '+updateId+span,nav);}
-    catch{/* an ambiguous acknowledgement must not be sent twice */}
-    try{
-      await work();
-      cache?.transition?.(updateId,'finished');
-    }catch{
-      cache?.transition?.(updateId,'unconfirmed');
-      await bale.send(owner,'نتیجهٔ درخواست '+updateId+' قطعی نشد. برای جلوگیری از ارسال تکراری، این عملیات خودکار تکرار نمی‌شود.',nav);
+    async function receipt(queued){
+      try {
+        await bale.send(owner,'درخواست شما ثبت شد و '+(queued?'در صف پردازش است.':'در حال پردازش است.')+'\nشمارهٔ پیگیری: '+updateId+span,nav);
+      }catch{/* never retry an ambiguous receipt */}
     }
+    async function processing(){
+      try{
+        cache?.transition?.(updateId,'processing');
+        await work();
+        cache?.transition?.(updateId,'finished');
+      }catch{
+        cache?.transition?.(updateId,'unconfirmed');
+        await bale.send(owner,'نتیجهٔ درخواست '+updateId+' قطعی نشد؛ برای جلوگیری از ارسال تکراری، خودکار دوباره انجام نمی‌شود.',nav);
+      }
+    }
+    if(background){
+      const ticket=background.offer(processing);
+      if(!ticket){
+        cache?.transition?.(updateId,'interrupted');
+        await bale.send(owner,'صف پر است و این درخواست شروع نشد. کمی بعد دوباره تلاش کنید.',nav);
+        return;
+      }
+      void receipt(ticket.queued).finally(ticket.begin);
+      return;
+    }
+    await receipt(false);
+    await processing();
   }
   function summaries(result){
     const x=result?.value,s=x?.status;
@@ -67,7 +87,9 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
   return {
     async callback(query,updateId) {
       if(!allowedCallback(query,owner)) return;
-      const v=selectMenu(query.data,new Date(now()));
+      const at=new Date(now());
+      const v=responseCache&&typeof query.data==='string'&&Buffer.byteLength(query.data)<=64?
+        responseCache.view('menu:'+jalali(at)+':'+query.data,()=>selectMenu(query.data,at)):selectMenu(query.data,at);
       void Promise.resolve().then(()=>bale.answer(query.id,v?undefined:'این دکمه دیگر معتبر نیست.')).catch(()=>{});
       if(!v)return;
       pendingUntil=0;
@@ -79,7 +101,15 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         if(!cache){await bale.send(owner,'پایگاه داده هنوز فعال نیست.',nav);return;}
         await processAcknowledged(updateId,'fresh',null,async()=>{
           const result=await cache.refresh({force:true});
+          responseCache?.clearViews();
           await bale.send(owner,summaries(result),nav);
+        });
+      }else if(v.action==='visual'){
+        if(!visual?.available(v.kind)){await bale.send(owner,'هنوز نمودار قابل‌نمایش برای این گزارش ثبت نشده.',nav);return;}
+        await processAcknowledged(updateId,'visual',null,async()=>{
+          const card=await visual.get(v.kind);
+          if(!card){await bale.send(owner,'نمای تصویری پیدا نشد.',nav);return;}
+          await bale.photo(owner,card.bytes,'نمای تصویری گزارش | '+card.data.as_of);
         });
       }else if(v.action==='probe'){
         if(!relay){await bale.send(owner,'مسیر Dot هنوز فعال نیست.',nav);return;}
@@ -87,16 +117,20 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' ثبت شد و در صف پردازش Dot است. پاسخ در همین ربات می‌آید.',nav);
         if(result==='full')await bale.send(owner,'صف Dot پر است. آزمون ثبت نشد.',nav);
       }else if(v.action==='recent'||v.action==='leave'){
-        const result=latest?.(v.action);
-        const texts=Array.isArray(result)&&result.length?result:['هنوز گزارش ثبت‌شده‌ای از این نوع نیست.'];
-        for(let i=0;i<texts.length;i++)await bale.send(owner,texts[i],i===texts.length-1?nav:undefined);
+        const get=()=>{const result=latest?.(v.action);return {texts:Array.isArray(result)&&result.length?result:['هنوز گزارش ثبت‌شده‌ای از این نوع نیست.'],hasCard:Boolean(visual?.available(v.action))};};
+        const {texts,hasCard}=responseCache?responseCache.view('latest:'+v.action,get):get();
+        for(let i=0;i<texts.length;i++)await bale.send(owner,texts[i],i===texts.length-1?summaryNav(v.action,hasCard):undefined);
       }
     },
     async message(message,updateId) {
       if(!allowed(message,owner)||typeof message.text!=='string') return;
       const text=message.text.trim();
-      if(text==='/start'||text==='/version'||text===HOME){
+      if(text==='/start'||text==='/version'||text===HOME||text===RESTART){
         pendingUntil=0;
+        if(text==='/start'&&!cache?.bottomReady?.()){
+          const installed=await bale.send(owner,'دکمهٔ «شروع مجدد» در منوی پایین همین گفت‌وگوست.',bottomKeyboard);
+          if(Number.isSafeInteger(installed?.message_id))cache?.markBottom?.();
+        }
         await bale.send(owner,title,keyboard);
       } else if(text==='/cancel') {
         pendingUntil=0;

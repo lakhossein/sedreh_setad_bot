@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from '../app.mjs';
-import { selectMenu,allowedCallback,keyboard } from '../menu.mjs';
+import { selectMenu,allowedCallback,keyboard,bottomKeyboard,RESTART } from '../menu.mjs';
 const now=new Date('2026-12-12T13:50:00Z');
 const callback=(data,owner=7,type='private')=>({id:'cbid',data,from:{id:owner},message:{chat:{id:7,type}}});
 test('Date picker: choose start in Jalali, choose end, confirm exact span, then only ZIP action',()=>{
@@ -54,15 +54,39 @@ test('Interactive entry point goes through active staff and never generates ZIP 
 });
 
 
-test('Start again is a main-menu button and clears text-range state just like /start',async()=>{
+test('Persistent bottom keyboard reset clears text-range state just like /start',async()=>{
  const sent=[];const reads=[];
  const app=makeApp({owner:'7',now:()=>+now,finto:{persons:async()=>{reads.push(1);return[];}},
   bale:{answer:async()=>{},send:async(id,text,kb)=>sent.push({text,kb})},archive:async()=>Buffer.from('zip')});
  const m=text=>({text,date:Math.floor(+now/1000),chat:{type:'private',id:7},from:{id:7}});
  await app.message(m('/report'),10);
- await app.callback(callback('v4:start'),11);
+ await app.message(m(RESTART),11);
  assert.deepEqual(sent.at(-1).kb,keyboard);
- assert.ok(keyboard.inline_keyboard.flat().some(b=>b.callback_data==='v4:start'));
+ assert.ok(keyboard.inline_keyboard.flat().every(b=>b.callback_data!=='v4:start'));
+ await app.message(m('/start'),21);
+ assert.deepEqual(sent.at(-2).kb,bottomKeyboard);
+ assert.equal(bottomKeyboard.keyboard[0][0].text,RESTART);
+ assert.deepEqual(sent.at(-1).kb,keyboard);
  await app.message(m('1405/09/01 تا 1405/09/02'),12);
  assert.equal(reads.length,0);
+});
+
+test('Main menu has four entries; report actions and Dot test remain one submenu away',()=>{
+ const data=kb=>kb.inline_keyboard.flat().map(b=>b.callback_data);
+ assert.deepEqual(data(keyboard),['v4:reports','v4:summaries','v4:dot','v4:ver']);
+ assert.deepEqual(data(selectMenu('v4:summaries',now).kb),['v4:recent','v4:leave','v4:fresh','v4:home']);
+ assert.deepEqual(data(selectMenu('v4:dot',now).kb),['v4:probe','v4:home']);
+ assert.deepEqual(selectMenu('v4:start',now).kb,keyboard, 'old inline callbacks remain routable');
+ for(const action of ['recent','leave','fresh','probe'])assert.deepEqual(selectMenu('v4:'+action,now),{action});
+ for(const payload of ['v4:fresh:','v4:zip:1405-09-01:1405-09-02:','v4:c:S:1405-09:'])assert.equal(selectMenu(payload,now),null);
+});
+
+test('Persian calendar suppresses invalid and past-the-limit days before showing buttons',()=>{
+ const get=payload=>selectMenu(payload,new Date('2026-12-20T13:50:00Z')).kb.inline_keyboard.flat();
+ assert.ok(get('v4:c:S:1403-12').some(b=>b.callback_data==='v4:d:S:1403-12-30'));
+ assert.ok(!get('v4:c:S:1404-12').some(b=>b.callback_data==='v4:d:S:1404-12-30'));
+ const days=get('v4:c:E:1405-09:1405-06-20');
+ assert.ok(days.some(b=>b.callback_data==='v4:d:E:1405-09-21:1405-06-20'));
+ assert.ok(!days.some(b=>b.callback_data==='v4:d:E:1405-09-22:1405-06-20'));
+ assert.equal(selectMenu('v4:c:E:1405-10:1405-06-20',new Date('2026-12-31T13:50:00Z')),null);
 });

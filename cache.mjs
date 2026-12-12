@@ -52,6 +52,7 @@ export class SnapshotStore {
       to_date TEXT NOT NULL, captured INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind,k));
     CREATE TABLE IF NOT EXISTS watches(k TEXT PRIMARY KEY, from_date TEXT NOT NULL,to_date TEXT NOT NULL, touched INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS leases(k TEXT PRIMARY KEY, token TEXT NOT NULL, until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS work_receipts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, range_key TEXT NOT NULL,
       status TEXT NOT NULL, registered INTEGER NOT NULL, touched INTEGER NOT NULL);
   `);
@@ -91,8 +92,14 @@ export class SnapshotStore {
   this.db.prepare("DELETE FROM work_receipts WHERE touched<? AND status IN ('finished','unconfirmed','interrupted')").run(this.now()-30*DAY);
   this.db.exec("DELETE FROM snapshots WHERE kind='hours' AND k<>'rolling' AND k NOT IN (SELECT k FROM snapshots WHERE kind='hours' AND k<>'rolling' ORDER BY captured DESC LIMIT 12)");
  }
+ bottomReady(){
+  return this.db.prepare("SELECT value FROM settings WHERE k='bottom-keyboard'").get()?.value==='confirmed';
+ }
+ markBottom(){
+  this.db.prepare("INSERT INTO settings VALUES('bottom-keyboard','confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run();
+ }
  register(id,kind,range) {
-  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh'].includes(kind))throw new Error('invalid-job');
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual'].includes(kind))throw new Error('invalid-job');
   const t=this.now();
   const r=range?key(validRange(range)):'';
   return this.db.prepare('INSERT OR IGNORE INTO work_receipts VALUES(?,?,?,?,?,?)').run(String(id),kind,r,'registered',t,t).changes===1;
@@ -128,7 +135,7 @@ export function makeCache(store,finto,{now=Date.now}={}){
   try {
    const path=resolve(store.folder,'approval-latest.json');
    const r=JSON.parse(readFileSync(path,'utf8'));
-   if(r.status==='confirmed'&&typeof r.text==='string'&&r.text.length<=3000)store.put('approval','recent',null,{text:r.text},Date.parse(r.created)||Math.round(statSync(path).mtimeMs));
+   if(r.status==='confirmed'&&typeof r.text==='string'&&r.text.length<=3000)store.put('approval','recent',null,{text:r.text,...(Number.isSafeInteger(r.confirmed_count)&&r.confirmed_count>=0?{confirmed_count:r.confirmed_count}:{})},Date.parse(r.created)||Math.round(statSync(path).mtimeMs));
   } catch {}
  }
  function importLeave(){
@@ -164,6 +171,8 @@ export function makeCache(store,finto,{now=Date.now}={}){
  }
  return {
   work:r=>store.work(r),
+  bottomReady:()=>store.bottomReady(),
+  markBottom:()=>store.markBottom(),
   register:(id,kind,r)=>store.register(id,kind,r),
   transition:(id,status)=>store.transition(id,status),
   record:r=>store.touch(r),

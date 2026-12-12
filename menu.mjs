@@ -1,6 +1,8 @@
 import { VERSION,jalali,parseRange,periodDays } from './core.mjs';
 
 export const HOME='منوی اصلی';
+export const RESTART='شروع مجدد';
+export const bottomKeyboard={keyboard:[[{text:RESTART}]],resize_keyboard:true,one_time_keyboard:false,is_persistent:true};
 const D=86400000;
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 const fa=s=>String(s).replace(/[0-9]/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n]);
@@ -11,20 +13,24 @@ const dash=s=>s.replaceAll('/','-');
 const M=/^1[34]\d\d-(0[1-9]|1[0-2])$/;
 const DATE=/^1[34]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const h=()=>cb('منوی اصلی','home');
+const back=()=>cb('بازگشت به بازه‌ها','reports');
 export const keyboard=board([cb('دریافت ZIP ساعات کاری','reports')],
-  [cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
-  [cb('🔄 به‌روزرسانی الان','fresh')],
-  [cb('درخواست به Dot','dot'),cb('وضعیت و نسخه','ver')],
-  [cb('🔁 شروع مجدد','start')]);
-export const title='ربات کارکرد فینتو | نسخه '+VERSION;
+  [cb('گزارش‌ها','summaries'),cb('درخواست به Dot','dot')],
+  [cb('راهنما و نسخه','ver')]);
+export const brand='بازوی ستاد سدره';
+export const handle='sedreh_setad_bot';
+export const title=brand+' | نسخهٔ '+VERSION;
 export const nav=board([h()]);
+export const summaryNav=(action,hasCard)=>hasCard?board([cb('نمای تصویری','visual:'+action)],[cb('بازگشت به گزارش‌ها','summaries')]):board([cb('بازگشت به گزارش‌ها','summaries')]);
 const dots=board([cb('آزمون ارتباط با Dot','probe')],[h()]);
+const summaryMenu=board([cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
+  [cb('🔄 به‌روزرسانی الان','fresh')],[h()]);
 export function rangeMenu(now=new Date()) {
   const m=dash(jalali(now)).slice(0,7);
-  return {text:'بازهٔ گزارش ساعات کاری را انتخاب کنید:',kb:board(
+  return {text:'ساعات کاری\nبازهٔ گزارش را انتخاب کنید.',kb:board(
     [cb('امروز','q:today'),cb('دیروز','q:yesterday')],
-    [cb('۷ روز اخیر','q:week'),cb('ماه جاری تا امروز','q:month')],
-    [cb('انتخاب تاریخ شروع و پایان','c:S:'+m)],[h()])};
+    [cb('۷ روز اخیر','q:week'),cb('این ماه تا امروز','q:month')],
+    [cb('انتخاب شروع و پایان','c:S:'+m)],[h()])};
 }
 function monthShift(ym,int){
   let [y,m]=ym.split('-').map(Number);
@@ -32,59 +38,89 @@ function monthShift(ym,int){
   if(m===0){y--;m=12;}else if(m===13){y++;m=1;}
   return String(y)+'-'+String(m).padStart(2,'0');
 }
+const endOfYear=new Map();
+function monthDays(ym){
+ const m=+ym.slice(5);
+ if(m<=6)return 31;
+ if(m<12)return 30;
+ if(!endOfYear.has(ym)){
+  const last=slash(ym+'-30');
+  // Let the same Persian calendar used for range validation decide leap years.
+  try {periodDays(last,last); endOfYear.set(ym,30);}catch{endOfYear.set(ym,29);}
+ }
+ return endOfYear.get(ym);
+}
 function validDay(day,floor,today){
-  if(!DATE.test(day)||day>today||floor&&day<floor)return false;
-  try {return floor?periodDays(slash(floor),slash(day))<93:periodDays(slash(day),slash(day))===0;}catch{return false;}
+ if(!DATE.test(day)||day>today||+day.slice(8)>monthDays(day.slice(0,7))||floor&&day<floor)return false;
+ if(!floor||day.slice(0,7)===floor.slice(0,7))return true;
+ try {return periodDays(slash(floor),slash(day))<93;}catch{return false;}
+}
+function calendarBounds(ym,floor,today){
+ const todayMonth=today.slice(0,7), floorMonth=floor?.slice(0,7);
+ if(!M.test(ym)||ym>todayMonth||floorMonth&&ym<floorMonth)return null;
+ const first=floorMonth===ym?+floor.slice(8):1;
+ let last=monthDays(ym);
+ if(ym===todayMonth)last=Math.min(last,+today.slice(8));
+ if(floorMonth&&ym>floorMonth)try {
+  // One range calculation per month, rather than converting each day separately.
+  const elapsed=periodDays(slash(floor),slash(ym+'-01'));
+  last=Math.min(last,93-elapsed);
+ }catch{return null;}
+ return first<=last?[first,last]:null;
 }
 function calendar(mode,ym,floor,today) {
- if(!M.test(ym)||ym>today.slice(0,7)||floor&&!validDay(floor,null,today))return null;
+ if(floor&&!validDay(floor,null,today))return null;
+ const bounds=calendarBounds(ym,floor,today);
+ if(!bounds)return null;
  const [y,m]=ym.split('-');
+ const [first,last]=bounds;
  const buttons=[];
- for(let d=1;d<=31;d++){
+ for(let d=first;d<=last;d++){
   const date=ym+'-'+String(d).padStart(2,'0');
-  if(validDay(date,floor,today))buttons.push(cb(fa(d),['d',mode,date,...(floor?[floor]:[])].join(':')));
+  buttons.push(cb(fa(d),['d',mode,date,...(floor?[floor]:[])].join(':')));
  }
  const pack=[];for(let i=0;i<buttons.length;i+=7)pack.push(buttons.slice(i,i+7));
  const shift=[];
  const previous=monthShift(ym,-1), next=monthShift(ym,1);
  const clickYM=dest=>['c',mode,dest,...(floor?[floor]:[])].join(':');
- if(M.test(previous)&&(!floor||previous>=floor.slice(0,7)))shift.push(cb('ماه قبل',clickYM(previous)));
- if(next<=today.slice(0,7)&&(!floor||validDay(next+'-01',floor,today)))shift.push(cb('ماه بعد',clickYM(next)));
- const prompt=(mode==='S'?'تاریخ شروع را انتخاب کنید':'تاریخ پایان را انتخاب کنید'+(floor?'\nشروع: '+fa(slash(floor)):''))+'\n'+monthNames[+m-1]+' '+fa(y);
- return {text:prompt,kb:board(...pack,...(shift.length?[shift]:[]),[cb('بازگشت به انتخاب بازه','reports'),h()])};
+ if(calendarBounds(previous,floor,today))shift.push(cb('ماه قبل',clickYM(previous)));
+ if(calendarBounds(next,floor,today))shift.push(cb('ماه بعد',clickYM(next)));
+ const prompt=(mode==='S'?'۱ از ۲ | روز شروع':'۲ از ۲ | روز پایان')+'\n'+monthNames[+m-1]+' '+fa(y)+(floor?'\nشروع: '+fa(slash(floor)):'');
+ return {text:prompt,kb:board(...pack,...(shift.length?[shift]:[]),[back()])};
 }
 function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
  const range=parseRange(slash(a)+' تا '+slash(b));
- return {range,text:'بازهٔ گزارش: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل ZIP برای این بازه ساخته شود؟',
-   kb:board([cb('دریافت ZIP ذخیره‌شده','zip:'+a+':'+b)],[cb('به‌روزرسانی بازه و دریافت ZIP','refresh:'+a+':'+b)],[cb('تغییر بازه','reports'),h()])};
+ return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nZIP را از دادهٔ ذخیره‌شده بگیرید یا اول داده را تازه کنید.',
+   kb:board([cb('دریافت ZIP ذخیره‌شده','zip:'+a+':'+b)],[cb('تازه‌سازی و دریافت ZIP','refresh:'+a+':'+b)],[back()])};
 }
 export function selectMenu(data,now=new Date()) {
- const today=dash(jalali(now));
  if(typeof data!=='string'||!data.startsWith('v4:')||Buffer.byteLength(data)>64)return null;
  const [action,a,b,c,...rest]=data.slice(3).split(':');
  if(rest.length)return null;
- if(!a){
-  if(action==='home'||action==='start')return {text:title,kb:keyboard};
+ if(a===undefined){
+  if(action==='home'||action==='start')return {text:title,kb:keyboard}; // legacy inline start remains routable only
   if(action==='reports')return rangeMenu(now);
-  if(action==='dot')return {text:'درخواست‌های آزاد را می‌توانید به‌صورت پیام بفرستید. برای تست این مسیر، دکمهٔ زیر را بزنید.',kb:dots};
-  if(action==='ver')return {text:title+'\nتأیید تردد و گزارش مرخصی: ساعت ۱۲ و ۲۱ تهران. صف Dot: هر ۳۰ دقیقه.',kb:nav};
+  if(action==='summaries')return {text:'گزارش‌ها\nآخرین گزارش ذخیره‌شده را ببینید یا داده‌ها را تازه کنید.',kb:summaryMenu};
+  if(action==='dot')return {text:'پیامتان را همین‌جا برای Dot بنویسید. پیام‌ها هر ۳۰ دقیقه بررسی می‌شوند.',kb:dots};
+  if(action==='ver')return {text:title+'\nتأیید تردد و گزارش مرخصی: ساعت ۱۲ و ۲۱، به وقت تهران.\nبرای باز کردن دوبارهٔ منو، «شروع مجدد» پایین صفحه را بزنید.',kb:nav};
   if(['recent','leave','probe','fresh'].includes(action))return {action};
   return null;
  }
- if(action==='q'&&!b){
+ const today=dash(jalali(now));
+ if(action==='q'&&b===undefined){
    const days={today:0,yesterday:1,week:6};
    if(a==='month')return datesConfirm(today.slice(0,7)+'-01',today,today);
    if(!Object.hasOwn(days,a))return null;
    const start=dash(jalali(new Date(+now-days[a]*D)));
    return datesConfirm(start,a==='yesterday'?start:today,today);
  }
- if(action==='c'&&b&&['S','E'].includes(a)&&((a==='S'&&!c)||(a==='E'&&c)))return calendar(a,b,c,today);
- if(action==='d'&&b&&((a==='S'&&!c)||(a==='E'&&c))){
+ if(action==='c'&&b&&['S','E'].includes(a)&&((a==='S'&&c===undefined)||(a==='E'&&c)))return calendar(a,b,c,today);
+ if(action==='d'&&b&&((a==='S'&&c===undefined)||(a==='E'&&c))){
    if(a==='S'&&validDay(b,null,today))return calendar('E',b.slice(0,7),b,today);
    if(a==='E')return datesConfirm(c,b,today);
  }
- if(['zip','refresh'].includes(action)&&a&&b&&!c&&validDay(a,null,today)&&validDay(b,a,today)){
+ if(['zip','refresh'].includes(action)&&a&&b&&c===undefined&&validDay(a,null,today)&&validDay(b,a,today)){
    return {action,range:parseRange(slash(a)+' تا '+slash(b))};
  }
  return null;
@@ -94,4 +130,4 @@ export function allowedCallback(cb,owner) {
   String(cb.from?.id)===owner&&cb.message?.chat?.type==='private'&&String(cb.message?.chat?.id)===owner;
 }
 
-export const refreshRange=r=>board([cb('به‌روزرسانی بازه و دریافت ZIP','refresh:'+dash(r.from)+':'+dash(r.to))],[cb('تغییر بازه','reports'),h()]);
+export const refreshRange=r=>board([cb('تازه‌سازی و دریافت ZIP','refresh:'+dash(r.from)+':'+dash(r.to))],[back()]);

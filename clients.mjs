@@ -30,6 +30,12 @@ export class Bale {
   updates(offset){return this.do('getUpdates',{offset,timeout:25,allowed_updates:['message','callback_query']},null,35);}
   answer(id,text){return this.do('answerCallbackQuery',{callback_query_id:id,...(text?{text}:{} )});}
   send(owner,text,reply_markup){return this.do('sendMessage',{chat_id:owner,text,reply_markup,protect_content:true});}
+  photo(owner,data,caption){
+    const form=new FormData();
+    form.set('chat_id',owner);form.set('protect_content','true');form.set('caption',caption);
+    form.set('photo',new Blob([data],{type:'image/png'}),'sedreh-summary.png');
+    return this.do('sendPhoto',undefined,form,45);
+  }
   archive(owner,data,range,source){
     const form=new FormData();
     form.set('chat_id',owner); form.set('protect_content','true');

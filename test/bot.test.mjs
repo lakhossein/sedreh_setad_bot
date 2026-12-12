@@ -52,7 +52,8 @@ test('Only owner private chat and active staff; then ZIP returns in same chat',a
  await app.message(msg(REPORT,'private',8));
  assert.equal(sent.length,0);
  await app.message(msg('/start'));
- assert.equal(sent[0].kb.inline_keyboard[0][0].text,'دریافت ZIP ساعات کاری');
+ assert.equal(sent[0].kb.keyboard[0][0].text,'شروع مجدد');
+ assert.equal(sent[1].kb.inline_keyboard[0][0].text,'دریافت ZIP ساعات کاری');
  await app.message(msg(REPORT));
  await app.message(msg('1405/09/02 1405/09/01'));
  assert.equal(docs.length,0);
