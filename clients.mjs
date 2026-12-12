@@ -27,7 +27,8 @@ export class Bale {
   }
   me(){return this.do('getMe',{});}
   webhook(){return this.do('getWebhookInfo',{});}
-  updates(offset){return this.do('getUpdates',{offset,timeout:25,allowed_updates:['message']},null,35);}
+  updates(offset){return this.do('getUpdates',{offset,timeout:25,allowed_updates:['message','callback_query']},null,35);}
+  answer(id,text){return this.do('answerCallbackQuery',{callback_query_id:id,...(text?{text}:{} )});}
   send(owner,text,reply_markup){return this.do('sendMessage',{chat_id:owner,text,reply_markup,protect_content:true});}
   archive(owner,data,range){
     const form=new FormData();

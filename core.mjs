@@ -1,4 +1,4 @@
-export const VERSION = '0.0.3';
+export const VERSION = '0.0.4';
 export const REPORT = 'گزارش ساعات کاری';
 export const TZ = 'Asia/Tehran';
 export const TIMES = [12, 21];
@@ -48,6 +48,15 @@ export function minutes(value) {
       Number(value.minute)>59) return null;
   return Number(value.hour)*60+Number(value.minute);
 }
+function reportDate(value) {
+  const text=typeof value==='string'?normalize(value):'';
+  if(/^1[34]\d{2}[-/]\d{2}[-/]\d{2}$/.test(text))return text.replaceAll('-','/');
+  if(/^20\d{2}-\d{2}-\d{2}$/.test(text)){
+    const parsed=new Date(text+'T12:00:00Z');
+    if(Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===text)return jalali(parsed);
+  }
+  return '';
+}
 export function rowsForArchive(persons, records, range) {
   const active = persons.filter(p=>p.is_active===true);
   if (!active.length) return [];
@@ -65,11 +74,12 @@ export function rowsForArchive(persons, records, range) {
     if(!timesheet?.length) throw new Error('report-missing');
     const seen=new Set();
     const rows=timesheet.map(row=>{
-      if(!/^\d{4}\/\d{2}\/\d{2}$/.test(row.date)||row.date<range.from||row.date>range.to||seen.has(row.date)) throw new Error('report-date');
-      seen.add(row.date);
+      const date=reportDate(row.date);
+      if(!date||date<range.from||date>range.to||seen.has(date)) throw new Error('report-date');
+      seen.add(date);
       const values=fields.map(k=>minutes(row[k]));
       if(values[0]===null) throw new Error('report-hours');
-      return [row.date,...values];
+      return [date,...values];
     }).sort((x,y)=>x[0].localeCompare(y[0]));
     const [,start]=dateValue(range.from), [,end]=dateValue(range.to);
     if(rows.length!==1+(end-start)/DAY || rows.some((row,i)=>row[0]!==jalali(new Date(start+i*DAY)))) throw new Error('report-incomplete');

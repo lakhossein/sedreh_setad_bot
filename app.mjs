@@ -1,41 +1,67 @@
 import { VERSION,REPORT,allowed,parseRange,shortWindow,workTypes,classify,rowsForArchive } from './core.mjs';
-export const keyboard={keyboard:[[{text:REPORT}]],resize_keyboard:true,is_persistent:true};
+import {HOME,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu} from './menu.mjs';
+export { keyboard };
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='تاریخ نامعتبر است. تاریخ‌ها را شمسی و به ترتیب، حداکثر برای ۹۳ روز وارد کنید.';
 
-export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,lookback=31,max=20,now=()=>Date.now()}) {
+export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,latest,lookback=31,max=20,now=()=>Date.now()}) {
   let pendingUntil=0;
+  async function reportRange(range) {
+    let zip;
+    try {
+      const people=await finto.persons(true);
+      const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
+      if(!ids.length) {await bale.send(owner,'پرسنل فعالی برای گزارش پیدا نشد.');return;}
+      if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length) throw new Error('invalid-ids');
+      const reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
+      zip=await archive({...range,persons:reports});
+    } catch {
+      await bale.send(owner,'گزارش کامل و قابل‌تأیید دریافت نشد؛ فایل ناقص ارسال نشد. بازه یا اتصال فینتو را بررسی کنید.');
+      return;
+    }
+    // Never retry an ambiguous file send.
+    await bale.archive(owner,zip,range);
+  }
   return {
+    async callback(query,updateId) {
+      if(!allowedCallback(query,owner)) return;
+      const v=selectMenu(query.data,new Date(now()));
+      try{await bale.answer(query.id,v?undefined:'این دکمه دیگر معتبر نیست.');}catch{}
+      if(!v)return;
+      pendingUntil=0;
+      if(v.text){await bale.send(owner,v.text,v.kb);return;}
+      if(v.action==='zip'){
+        await bale.send(owner,'گزارش بازهٔ '+v.range.from+' تا '+v.range.to+' در حال تهیه است.',nav);
+        await reportRange(v.range);
+      }else if(v.action==='probe'){
+        if(!relay){await bale.send(owner,'مسیر Dot هنوز فعال نیست.',nav);return;}
+        const result=relay.enqueue(updateId,'وضعیت نسخه');
+        if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' در صف Dot ثبت شد. پاسخ در همین ربات می‌آید.',nav);
+        if(result==='full')await bale.send(owner,'صف Dot پر است. آزمون ثبت نشد.',nav);
+      }else if(v.action==='recent'||v.action==='leave'){
+        const result=latest?.(v.action);
+        const texts=Array.isArray(result)&&result.length?result:['هنوز گزارش تأییدشده‌ای از این نوع ثبت نشده است.'];
+        for(let i=0;i<texts.length;i++)await bale.send(owner,texts[i],i===texts.length-1?nav:undefined);
+      }
+    },
     async message(message,updateId) {
       if(!allowed(message,owner)||typeof message.text!=='string') return;
       const text=message.text.trim();
-      if(text==='/start'||text==='/version'){
+      if(text==='/start'||text==='/version'||text===HOME){
         pendingUntil=0;
-        await bale.send(owner,'ربات کارکرد فینتو | نسخه '+VERSION+(relay?'\nبرای ارسال درخواست به Dot، پیام متنی بفرست.':''),keyboard);
+        await bale.send(owner,title,keyboard);
       } else if(text==='/cancel') {
         pendingUntil=0;
         await bale.send(owner,'گزارش لغو شد.',keyboard);
       } else if(text===REPORT||text==='/report'){
         pendingUntil=now()+10*60_000;
-        await bale.send(owner,rangeHint);
+        const m=rangeMenu(new Date(now()));
+        await bale.send(owner,m.text+'\n'+rangeHint,m.kb);
       } else if(pendingUntil>now()) {
         let range;
         try {range=parseRange(text);} catch {await bale.send(owner,rangeError);return;}
         pendingUntil=0;
-        let zip;
-        try {
-          const people=await finto.persons(true);
-          const ids=people.filter(x=>x.is_active===true).map(x=>x.id);
-          if(!ids.length) {await bale.send(owner,'پرسنل فعالی برای گزارش پیدا نشد.');return;}
-          if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length) throw new Error('invalid-ids');
-          const reports=rowsForArchive(people,await finto.timesheet(range,ids),range);
-          zip=await archive({...range,persons:reports});
-        } catch {
-          await bale.send(owner,'گزارش کامل و قابل‌تأیید دریافت نشد؛ فایل ناقص ارسال نشد. بازه یا اتصال فینتو را بررسی کنید.');
-          return;
-        }
-        // Never retry an ambiguous file send.
-        await bale.archive(owner,zip,range);
+        await reportRange(range);
       } else if(relay && text && !message.forward_origin && !message.forward_from && !message.forward_from_chat &&
         !message.forward_sender_name && !message.forward_date && !message.is_automatic_forward && !message.via_bot &&
         Number.isSafeInteger(message.date) && now()-message.date*1000>=-60_000 && now()-message.date*1000<=24*60*60_000) {

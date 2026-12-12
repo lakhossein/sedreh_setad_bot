@@ -52,7 +52,7 @@ test('Only owner private chat and active staff; then ZIP returns in same chat',a
  await app.message(msg(REPORT,'private',8));
  assert.equal(sent.length,0);
  await app.message(msg('/start'));
- assert.equal(sent[0].kb.keyboard[0][0].text,REPORT);
+ assert.equal(sent[0].kb.inline_keyboard[0][0].text,'دریافت ZIP ساعات کاری');
  await app.message(msg(REPORT));
  await app.message(msg('1405/09/02 1405/09/01'));
  assert.equal(docs.length,0);
@@ -65,6 +65,11 @@ test('Out of range, missing day, and unexpected employee block ZIP',()=>{
  assert.throws(()=>rowsForArchive(roster,[{person_id:'b',timesheet:[]}],range));
  assert.throws(()=>rowsForArchive(roster,[{person_id:'a',timesheet:[seeded(range.from)]}],range));
  assert.throws(()=>rowsForArchive(roster,[{person_id:'a',timesheet:[seeded(range.from),seeded('1405/09/03')]}],range));
+});
+test('Live Finto date ISO Gregorian is converted, checked and printed as Jalali',()=>{
+ const actual=[{person_id:'a',timesheet:[seeded('2026-11-22'),seeded('2026-11-23')]}];
+ assert.deepEqual(rowsForArchive(roster,actual,range)[0].rows.map(r=>r[0]),[range.from,range.to]);
+ assert.throws(()=>rowsForArchive(roster,[{person_id:'a',timesheet:[seeded('2026-11-22'),seeded('2026-02-31')]}],range));
 });
 test('Preview does not mutate and sends counts only',async()=>{
  const {app,sent,saved}=fixture();
