@@ -12,7 +12,7 @@ while(Date.now()/1000-start<180) {
   for(const u of updates) {
     offset=Math.max(offset,u.update_id+1);
     const m=u.message;
-    if(m?.date>=start&&m.text?.trim()===pin&&m.chat?.type==='private'&&m.from?.id===m.chat.id&&m.from?.id) {
+    if(m?.date>=start&&m.text?.trim()===pin&&m.chat?.type==='private'&&m.from?.id===m.chat.id&&Number.isSafeInteger(m.from?.id)&&m.from?.id>0) {
       console.log('BALE_OWNER_ID='+m.chat.id);
       process.exit(0);
     }

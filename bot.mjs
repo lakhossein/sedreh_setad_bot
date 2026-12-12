@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Bale,Finto } from './clients.mjs';
 import { due,VERSION } from './core.mjs';
 import { makeApp } from './app.mjs';
+import { Relay } from './bridge.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 const env=process.env;
 process.umask(0o077);
@@ -54,7 +55,7 @@ async function main(){
   const live=env.APPROVAL_MODE==='browser';
   if(live && (!env.FINTO_UI_CONFIG||!env.FINTO_UI_SESSION)) throw new Error('browser-config');
   const app=makeApp({
-    owner,bale,finto, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
+    owner,bale,finto,relay:env.DOT_BRIDGE==='queue'?new Relay(folder,owner):null, configured:[...new Set((env.FINTO_WORK_TYPES||'entrance').split(',').map(x=>x.trim()).filter(Boolean))],
     lookback:int(env.FINTO_LOOKBACK_DAYS||31,1,93),max:int(env.MAX_APPROVALS||20,1,100),
     archive:doc=>run(env.PDF_PYTHON||'/usr/bin/python3',root+'/render.py',doc,45_000_000,60_000),
     approver:live?async ({id,title,person})=>(await run(env.BROWSER_PYTHON||'python3',root+'/approve.py',
@@ -78,7 +79,7 @@ async function main(){
         if(!Number.isSafeInteger(update.update_id)||update.update_id<state.offset) continue;
         if(faulty) break;
         state.offset=update.update_id+1;save();
-        try {await app.message(update.message);}
+        try {await app.message(update.message,update.update_id);}
         catch {console.error('Bot message operation unconfirmed; no automatic retry.');}
       }
     } catch {

@@ -3,15 +3,15 @@ export const keyboard={keyboard:[[{text:REPORT}]],resize_keyboard:true,is_persis
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='تاریخ نامعتبر است. تاریخ‌ها را شمسی و به ترتیب، حداکثر برای ۹۳ روز وارد کنید.';
 
-export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,lookback=31,max=20,now=()=>Date.now()}) {
+export function makeApp({bale,finto,owner,archive,approver,remember,attempted,configured,relay,lookback=31,max=20,now=()=>Date.now()}) {
   let pendingUntil=0;
   return {
-    async message(message) {
+    async message(message,updateId) {
       if(!allowed(message,owner)||typeof message.text!=='string') return;
       const text=message.text.trim();
       if(text==='/start'||text==='/version'){
         pendingUntil=0;
-        await bale.send(owner,'ربات کارکرد فینتو | نسخه '+VERSION,keyboard);
+        await bale.send(owner,'ربات کارکرد فینتو | نسخه '+VERSION+(relay?'\nبرای ارسال درخواست به Dot، پیام متنی بفرست.':''),keyboard);
       } else if(text==='/cancel') {
         pendingUntil=0;
         await bale.send(owner,'گزارش لغو شد.',keyboard);
@@ -36,6 +36,15 @@ export function makeApp({bale,finto,owner,archive,approver,remember,attempted,co
         }
         // Never retry an ambiguous file send.
         await bale.archive(owner,zip,range);
+      } else if(relay && text && !message.forward_origin && !message.forward_from && !message.forward_from_chat &&
+        !message.forward_sender_name && !message.forward_date && !message.is_automatic_forward && !message.via_bot &&
+        Number.isSafeInteger(message.date) && now()-message.date*1000>=-60_000 && now()-message.date*1000<=24*60*60_000) {
+        const request=text.replace(/^\/dot(?:\s+|$)/u,'').trim();
+        if(!request){await bale.send(owner,'بعد از /dot درخواستت را بنویس.');return;}
+        const status=relay.enqueue(updateId,request);
+        if(status==='queued')await bale.send(owner,'درخواست '+updateId+' در صف Dot ثبت شد. هنوز انجام نشده.');
+        else if(status==='too-long')await bale.send(owner,'درخواست طولانی است. حداکثر ۳۰۰۰ نویسه بفرستید.');
+        else if(status==='full')await bale.send(owner,'صف Dot پر است. این درخواست ثبت نشد.');
       }
     },
     async scan(date) {
