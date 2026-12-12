@@ -67,7 +67,7 @@ async function main(){
   console.log('Finto/Bale v'+VERSION+' ('+(live?'browser':'preview')+')');
   for(;;){
     if(faulty) throw new Error('state-write-failed');
-    const now=new Date(), slot=due(now);
+    const now=new Date(), slot=env.FINTO_SCAN_MODE==='external'?null:due(now);
     if(slot&&slot!==state.last&&!scanJob) {
       state.last=slot;save();
       scanJob=app.scan(now).catch(()=>console.error('Scheduled run unconfirmed; no automatic retry.')).finally(()=>{scanJob=null;});

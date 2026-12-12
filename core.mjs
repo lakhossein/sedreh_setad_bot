@@ -1,4 +1,4 @@
-export const VERSION = '0.0.2';
+export const VERSION = '0.0.3';
 export const REPORT = 'گزارش ساعات کاری';
 export const TZ = 'Asia/Tehran';
 export const TIMES = [12, 21];
@@ -102,4 +102,10 @@ export function classify(requests, type, eligibleCodes) {
     (valid?eligible:skipped).push(r);
   }
   return {eligible,skipped};
+}
+
+export function periodDays(start,end) {
+  const [,a]=dateValue(start),[,b]=dateValue(end);
+  if(b<a)throw new Error('reverse-date');
+  return (b-a)/DAY;
 }
