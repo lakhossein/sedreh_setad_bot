@@ -4,6 +4,7 @@ import {Finto} from '../../adapters/finto/client.mjs';
 import {OriginalExports} from '../../adapters/finto/original-exports.mjs';
 import {Relay} from '../../adapters/dot/relay.mjs';
 import {SnapshotStore,makeCache} from '../../adapters/storage/snapshots.mjs';
+import {PersonnelRoster} from '../../adapters/storage/personnel-roster.mjs';
 import {visualProvider} from '../../adapters/visual/cards.mjs';
 import {VERSION} from '../../domain/attendance.mjs';
 import {makeApp} from '../../app/router.mjs';
@@ -17,6 +18,8 @@ import {botConfig} from './config.mjs';
 import {openBotState} from './state.mjs';
 import {makeScheduler} from './scheduler.mjs';
 import {pollForever} from './poll.mjs';
+import {lockState} from '../../runtime/state-guard.mjs';
+import {createHeartbeat} from '../../runtime/health-heartbeat.mjs';
 
 export const FOREGROUND_SQLITE_WAIT_MS=50;
 
@@ -30,9 +33,10 @@ export async function runBot({
   const link=linkFor(env.BALE_TOKEN,{python:config.python});
   const closeLink=()=>link.close();
   signal?.addEventListener('abort',closeLink,{once:true});
-  let store, originals;
+  let store, originals, roster, writeLock, heartbeat;
   try {
     if(signal?.aborted)return;
+    writeLock=lockState(folder,{create:true});
     const {bale,finto}=clients(env,link);
     await link.prewarm();
     if(!(await bale.me())?.is_bot)throw new Error('bot-token');
@@ -40,12 +44,13 @@ export async function runBot({
     const state=openBotState(folder);
     store=new SnapshotStore(folder,{busyMs:FOREGROUND_SQLITE_WAIT_MS});
     originals=new OriginalExports(folder,{busyMs:FOREGROUND_SQLITE_WAIT_MS});
-    const cache=makeCache(store,finto);
+    roster=new PersonnelRoster(folder,{busyMs:FOREGROUND_SQLITE_WAIT_MS});
+    const cache=makeCache(store,finto,{roster});
     store.recoverInterrupted();
     const visual=visualProvider(folder,cache,doc=>runWorker(config.python,reportWorker('render-card.py'),doc,{maxBytes:300000,timeoutMs:10000,env}));
     const responseCache=makeResponseCache();
     const app=makeApp({
-      owner,bale,finto,cache,visual,responseCache,originals,projectReports:config.projectReports,
+      owner,bale,finto,cache,visual,responseCache,originals,roster,projectReports:config.projectReports,
       background:new BackgroundJobs({parallel:1,capacity:8}),latest:latestProvider(folder,cache),
       relay:config.bridge?new Relay(folder,owner):null,configured:config.configured,lookback:config.lookback,max:config.max,
       approver:live?async ({id,title,person})=>(await runWorker(config.browserPython,approvalWorker,
@@ -55,12 +60,18 @@ export async function runBot({
     });
     const tick=makeScheduler({app,cache,visual,responseCache,state,innerCache:config.innerCache,innerScan:config.innerScan,log});
     log.log('Finto/Bale v'+VERSION+' ('+(live?'browser':'preview')+')');
-    await poll({bale,app,state,tick,log,signal});
+    heartbeat=createHeartbeat(folder);
+    heartbeat?.mark('starting');
+    await poll({bale,app,state,tick,log,signal,onPoll:()=>heartbeat?.mark('polling')});
   }finally{
     signal?.removeEventListener('abort',closeLink);
-    closeLink();
-    originals?.close();
-    store?.close();
+    try {
+      closeLink();
+      try { originals?.close(); } finally {
+        try { roster?.close(); } finally { store?.close(); }
+      }
+      await heartbeat?.settled();
+    } finally { writeLock?.release(); }
   }
 }
 

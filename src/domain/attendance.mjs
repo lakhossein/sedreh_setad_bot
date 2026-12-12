@@ -1,4 +1,4 @@
-export const VERSION = '0.0.11';
+export const VERSION = '0.0.12';
 export const REPORT = 'گزارش ساعات کاری';
 export const TZ = 'Asia/Tehran';
 export const TIMES = [12, 21];
@@ -17,7 +17,7 @@ export function normalize(text) {
   return text.replace(/[۰-۹]/g, x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
     .replace(/[٠-٩]/g, x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).trim();
 }
-function dateValue(input) {
+export function dateValue(input) {
   const value = normalize(input).replaceAll('-','/');
   const m = /^(1[34]\d\d)\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.exec(value);
   if (!m) throw new Error('date');
@@ -27,11 +27,11 @@ function dateValue(input) {
   }
   throw new Error('date');
 }
-export function parseRange(text) {
+export function parseRange(text,{maxDays=93}={}) {
   const m = /^(\d{4}[-/]\d{2}[-/]\d{2})\s+(?:تا\s+)?(\d{4}[-/]\d{2}[-/]\d{2})$/.exec(normalize(text));
   if (!m) throw new Error('range');
   const [from,a] = dateValue(m[1]), [to,b] = dateValue(m[2]);
-  if(a>b || b-a>=93*DAY) throw new Error('range');
+  if(a>b || b-a>=maxDays*DAY) throw new Error('range');
   return {from,to};
 }
 export function due(date) {

@@ -7,11 +7,12 @@ test('Every offline instantaneous menu/receipt sample stays within 500 ms; no up
  assert.equal(r.checks.fintoCalls,0);
  assert.equal(r.checks.fallbackRenderCalls,0);
  assert.equal(r.checks.archiveUploads,0);
- assert.equal(r.checks.queuedOriginals,24);
+ assert.equal(r.checks.queuedOriginals,32);
  assert.equal(r.checks.queuedCatalog,48);
- assert.equal(r.checks.backgroundTickets,40);
- assert.equal(Object.keys(r.instant).length,39);
- assert.equal(Object.keys(r.receipt).length,16);
+ assert.equal(r.checks.queuedSaved,32);
+ assert.equal(r.checks.backgroundTickets,56);
+ assert.equal(Object.keys(r.instant).length,41);
+ assert.equal(Object.keys(r.receipt).length,19);
  assert.ok(r.checks.edits>0);
 });
 test('Release ceiling measures the maximum, not just a favorable average',()=>{

@@ -1,0 +1,16 @@
+[Unit]
+Description=Observe the Sedreh Bale bot on this host
+After=finto-bale.service
+
+[Service]
+Type=oneshot
+User=finto-bale
+Group=finto-bale
+WorkingDirectory=/opt/finto-bale/current
+Environment=STATE_DIR=/var/lib/finto-bale
+ExecStart=/usr/bin/node /opt/finto-bale/current/watchdog.mjs
+SuccessExitStatus=2
+TimeoutStartSec=15s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

@@ -15,10 +15,11 @@ test('Date picker: choose start in Jalali, choose end, confirm exact span, then 
  assert.deepEqual(selectMenu(confirm.kb.inline_keyboard[0][0].callback_data,now),{
   action:'zip',range:{from:'1405/09/01',to:'1405/09/15'}});
 });
-test('Reject future, reversed, invalid and longer than 93 days; presets and month navigation work',()=>{
+test('Reject future, reversed and invalid days; long valid ranges, presets and month navigation work',()=>{
  for(const data of ['v4:zip:1405-09-21:1405-09-22','v4:zip:1405-09-15:1405-09-13',
-   'v4:zip:1405-01-01:1405-09-15','v4:zip:1405-08-31:1405-09-15','wrong','v4:zip:foo:bar'])
+   'v4:zip:1405-08-31:1405-09-15','wrong','v4:zip:foo:bar'])
     assert.equal(selectMenu(data,now),null);
+ assert.deepEqual(selectMenu('v4:zip:1405-01-01:1405-09-15',now).range,{from:'1405/01/01',to:'1405/09/15'});
  assert.equal(selectMenu('v4:q:month',now).range.to,'1405/09/21');
  assert.equal(selectMenu('v4:q:yesterday',now).range.to,'1405/09/20');
  assert.ok(selectMenu('v4:c:S:1405-01',now).kb.inline_keyboard.flat().some(x=>x.callback_data==='v4:c:S:1404-12'));
@@ -91,12 +92,15 @@ test('Main menu has four entries; report actions and Dot test remain one submenu
  for(const payload of ['v4:fresh:','v4:zip:1405-09-01:1405-09-02:','v4:c:S:1405-09:'])assert.equal(selectMenu(payload,now),null);
 });
 
-test('Persian calendar suppresses invalid and past-the-limit days before showing buttons',()=>{
+test('Persian calendar suppresses invalid and future days without limiting a valid range to one segment',()=>{
  const get=payload=>selectMenu(payload,new Date('2026-12-20T13:50:00Z')).kb.inline_keyboard.flat();
  assert.ok(get('v4:c:S:1403-12').some(b=>b.callback_data==='v4:d:S:1403-12-30'));
  assert.ok(!get('v4:c:S:1404-12').some(b=>b.callback_data==='v4:d:S:1404-12-30'));
  const days=get('v4:c:E:1405-09:1405-06-20');
  assert.ok(days.some(b=>b.callback_data==='v4:d:E:1405-09-21:1405-06-20'));
- assert.ok(!days.some(b=>b.callback_data==='v4:d:E:1405-09-22:1405-06-20'));
- assert.equal(selectMenu('v4:c:E:1405-10:1405-06-20',new Date('2026-12-31T13:50:00Z')),null);
+ assert.ok(days.some(b=>b.callback_data==='v4:d:E:1405-09-22:1405-06-20'));
+ assert.ok(!days.some(b=>b.callback_data==='v4:d:E:1405-09-31:1405-06-20'));
+ const now=new Date('2026-12-31T13:50:00Z');
+ assert.ok(selectMenu('v4:c:E:1405-10:1405-06-20',now).kb.inline_keyboard.flat().some(b=>b.callback_data==='v4:d:E:1405-10-01:1405-06-20'));
+ assert.equal(selectMenu('v4:c:E:1405-11:1405-06-20',now),null);
 });

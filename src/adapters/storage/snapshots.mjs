@@ -3,7 +3,7 @@ import { chmodSync,existsSync,mkdirSync,readFileSync,readdirSync,statSync } from
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { jalali,shortWindow,rowsForArchive,periodDays } from '../../domain/attendance.mjs';
-import {validRange} from '../../domain/report-range.mjs';
+import {validRange,validReportRange} from '../../domain/report-range.mjs';
 export {stamp,snapshotTime,validRange} from '../../domain/report-range.mjs';
 import { leaveReport } from '../../domain/leave.mjs';
 const HALF_HOUR=30*60_000, DAY=86400000;
@@ -94,9 +94,9 @@ export class SnapshotStore {
   this.db.prepare("INSERT INTO settings VALUES(?,'confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run('bottom-keyboard:'+owner);
  }
  register(id,kind,range) {
-  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual','catalog'].includes(kind))throw new Error('invalid-job');
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual','catalog','roster'].includes(kind))throw new Error('invalid-job');
   const t=this.now();
-  const r=range?key(validRange(range)):'';
+  const r=range?key(['zip','catalog'].includes(kind)?validReportRange(range):validRange(range)):'';
   return this.db.prepare('INSERT OR IGNORE INTO work_receipts VALUES(?,?,?,?,?,?)').run(String(id),kind,r,'registered',t,t).changes===1;
  }
  transition(id,status){
@@ -115,7 +115,7 @@ export class SnapshotStore {
  }
  close(){ this.db.close(); }
 }
-export function makeCache(store,finto,{now=Date.now}={}){
+export function makeCache(store,finto,{now=Date.now,roster}={}){
  async function updateHours(range,k){
   const r=validRange(range);
   const people=(await finto.persons(true)).filter(x=>x.is_active===true);
@@ -144,10 +144,13 @@ export function makeCache(store,finto,{now=Date.now}={}){
    if(r)store.put('leave','browser',null,{count:r.count,items:r.items},Date.parse(r.created));
   } catch {}
  }
- async function updateLeave(){
+ function rosterCaptured(){
+  try{return roster?.snapshot()?.captured??null;}catch{return null;}
+ }
+ async function updateLeave(peoplePromise){
   const at=new Date(now());
   const range={from:jalali(new Date(+at-30*DAY)),to:jalali(new Date(+at+30*DAY))};
-  const [configs,people,groups]=await Promise.all([finto.config(),finto.persons(false),finto.groups()]);
+  const [configs,people,groups]=await Promise.all([finto.config(),peoplePromise??finto.persons(false),finto.groups()]);
   const leaves=configs.filter(x=>x.category_enName==='vacation'&&fold(x.category_name)==='مرخصی');
   if(leaves.length!==1||!Array.isArray(leaves[0].category_items))throw new Error('unverified-leave-types');
   const items=leaves[0].category_items, groupIds=groups.map(x=>x.id), peopleCodes=people.map(p=>String(p.personnel_code??''));
@@ -166,6 +169,7 @@ export function makeCache(store,finto,{now=Date.now}={}){
  }
  return {
   work:r=>store.work(r),
+  incomplete:()=>store.read('incomplete','latest'),
   bottomReady:owner=>store.bottomReady(owner),
   markBottom:owner=>store.markBottom(owner),
   register:(id,kind,r)=>store.register(id,kind,r),
@@ -183,25 +187,33 @@ export function makeCache(store,finto,{now=Date.now}={}){
     const oldHours=store.read('hours','rolling'),oldLeave=store.read('leave','auto');
     const hoursNeeded=force||!oldHours||slot(now())>slot(oldHours.captured);
     const leaveNeeded=force||!oldLeave||slot(now())>slot(oldLeave.captured);
+    const lastRoster=rosterCaptured();
+    const rosterNeeded=!!roster&&(force||lastRoster===null||slot(now())>slot(lastRoster));
+    const people=(rosterNeeded||leaveNeeded)?Promise.resolve().then(()=>finto.persons(false)):null;
+    if(people)void people.catch(()=>{}); // updateHours can take time before we await this request.
+    const refreshingRoster=rosterNeeded?roster.refresh({persons:active=>{
+      if(active!==false)throw new Error('official-full-roster-only');return people;
+    }}).then(()=> 'updated',()=> 'stale'):null;
     const range=shortWindow(new Date(now()),31);
-    const results={hours:'unchanged',leave:'unchanged',outside:0};
+    const results={hours:'unchanged',leave:'unchanged',outside:0,...(roster?{roster:'unchanged'}:{})};
     if(hoursNeeded){
       try {await updateHours(range,'rolling');results.hours='updated';}catch{results.hours='stale';}
     }
     if(leaveNeeded){
-      try {await updateLeave();results.leave='updated';}catch{results.leave='stale';}
+      try {await updateLeave(people);results.leave='updated';}catch{results.leave='stale';}
     }
     if(hoursNeeded&&!force)for(const w of store.watched()){
      if(w.from>=range.from&&w.to<=range.to)continue;
      try{await updateHours(w,key(w));results.outside++;}catch{}
     }
+    if(refreshingRoster)results.roster=await refreshingRoster;
     store.prune();
     return {...results,status:this.status()};
    });
   },
   status(){
    return {hours:store.read('hours','rolling')?.captured??null,leave:this.leave()?.captured??null,
-    approval:store.read('approval','recent')?.captured??null};
+    approval:store.read('approval','recent')?.captured??null,...(roster?{roster:rosterCaptured()}:{})};
   },
   approval(){importApproval();return store.read('approval','recent');},
   leave(){

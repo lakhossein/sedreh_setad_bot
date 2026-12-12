@@ -27,7 +27,7 @@ test('existing CLI shims and canonical services run independently against privat
   const shell=(argv,input)=>spawnSync(process.execPath,argv,{cwd:repoRoot,env,input,encoding:'utf8',timeout:3000});
   for(const [shim,service,args,out,status,input] of [
     ['bridge-cli.mjs','src/services/bridge/main.mjs',['claim'],'null',0],
-    ['cache-cli.mjs','src/services/cache/main.mjs',['status'],{status:'ok',stamps:{hours:null,leave:null,approval:null}},0],
+    ['cache-cli.mjs','src/services/cache/main.mjs',['status'],{status:'ok',stamps:{hours:null,leave:null,approval:null,roster:null}},0],
     ['original-export-cli.mjs','src/services/exports/main.mjs',['claim'],'null',0],
     ['leave-cli.mjs','src/services/leave/main.mjs',['1405-09-21-12'],'',1,'{"complete":false}'],
     ['bot.mjs','src/services/bot/main.mjs',[],'',1],

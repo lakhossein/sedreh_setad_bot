@@ -1,5 +1,5 @@
 import { periodDays } from './attendance.mjs';
-import { validRange } from './report-range.mjs';
+import { validRange,validReportRange } from './report-range.mjs';
 
 const base='https://attendance.finto.ir';
 const defs={
@@ -18,6 +18,11 @@ export function nameOf(value){
  if(!name||name.length>135)throw new Error('invalid-report-scope-name');
  return name;
 }
+export function personIdentity(value){
+ if(!officialId(value?.id)||typeof value.code!=='string'||!/^\S{1,40}$/u.test(value.code)||
+    !/^[\p{L}\p{N}_-]+$/u.test(value.code))throw new Error('invalid-roster-identity');
+ return {id:value.id,name:nameOf(value.name),code:value.code};
+}
 export function yearOf(year){
  if(!Number.isInteger(year)||year<1300||year>1499)throw new Error('invalid-report-year');
  return year;
@@ -35,13 +40,17 @@ export function selectReport(spec){
  const {kind}=spec, def=reports[kind];
  const keys=new Set(['kind',def.period,...(def.scopes.length?['scope']:[])]);
  if(Object.keys(spec).some(k=>!keys.has(k)))throw new Error('unsupported-report-period-or-scope');
- const out=def.period==='range'?{kind,range:validRange(spec.range)}:def.period==='month'?
+ const out=def.period==='range'?{kind,range:validReportRange(spec.range)}:def.period==='month'?
   {kind,month:monthOf(spec.month)}:{kind,year:yearOf(spec.year)};
  if(def.scopes.length){
   if(!spec.scope||Object.keys(spec.scope).length!==def.scopes.length)throw new Error('missing-report-scope');
   out.scope=Object.fromEntries(def.scopes.map(kind=>{
    const selected=spec.scope[kind];
-   if(!selected||Object.keys(selected).length!==1)throw new Error('missing-report-scope');
+   if(!selected)throw new Error('missing-report-scope');
+   const supplied=Object.keys(selected);
+   if(kind==='person'&&supplied.length===3&&['id','name','code'].every(k=>Object.hasOwn(selected,k)))
+    return [kind,personIdentity(selected)];
+   if(supplied.length!==1||!Object.hasOwn(selected,'name'))throw new Error('missing-report-scope');
    return [kind,{name:nameOf(selected.name)}];
   }));
  }else if(spec.scope!==undefined)throw new Error('unexpected-report-scope');
@@ -100,8 +109,12 @@ export function verifyCatalogProof(spec,person,proof,{now,gregorian,filePath}){
  for(const scope of def.scopes){
   const hit=row.filters[scope];
   if(nameOf(hit?.name)!==selected.scope[scope].name)throw new Error('report-scope-mismatch');
-  if(scope==='person'&&(!officialId(hit?.id)||!person||hit.id!==person.id||nameOf(hit.name)!==person.name))
-   throw new Error('report-person-mismatch');
+  if(scope==='person'){
+   const binding=selected.scope.person;
+   if(!officialId(hit?.id)||!person||hit.id!==person.id||nameOf(hit.name)!==person.name||
+      (binding.id!==undefined&&(binding.id!==person.id||binding.code!==person.code)))
+    throw new Error('report-person-mismatch');
+  }
   if(scope==='project'&&(hit.unique!==true||(hit.id!==undefined&&!officialId(hit.id))))
    throw new Error('project-not-uniquely-verified');
   const values=u.searchParams.getAll(scope);

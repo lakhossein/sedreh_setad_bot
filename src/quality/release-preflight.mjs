@@ -14,9 +14,12 @@ export function checkReleaseFiles({version=VERSION,read=file=>readFileSync(resol
   const note=read(notePath).trim();
   if(!note.includes(version)||!note.includes('راهنمای استفاده')||!note.endsWith('\n'+startInstruction))
     throw new Error('Release note lacks the version, guide, or exact /start instruction.');
-  if(!read('README.md').includes(notePath)||!read('README.fa.md').includes(version)||
-     !read('ARCHITECTURE.fa.md').includes(version)||!read('CHANGELOG.md').includes('## '+version)||
-     !read('RELEASE-PROCESS.fa.md').includes(startInstruction))
+  const readme=read('README.md'), operations='docs/OPERATIONS.fa.md', release='docs/RELEASE.fa.md';
+  const lines=text=>text.split(/\r?\n/);
+  if(!lines(readme).includes('**نسخهٔ کد: '+version+'**')||
+     [notePath,operations,release].some(path=>!readme.includes(']('+path+')'))||
+     !read(operations).trim()||!lines(read(release)).includes(startInstruction)||
+     !lines(read('CHANGELOG.md')).includes('## '+version))
     throw new Error('Version documentation not synchronized.');
   return Object.freeze({version, note:notePath, localFilesValid:true, published:false});
 }

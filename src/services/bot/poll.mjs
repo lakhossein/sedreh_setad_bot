@@ -14,13 +14,16 @@ export async function dispatchBatch(updates,{app,state,log=console}) {
   }
 }
 
-export async function pollForever({bale,app,state,tick,signal,log=console,now=()=>new Date(),wait=delay}){
+export async function pollForever({bale,app,state,tick,signal,log=console,now=()=>new Date(),wait=delay,onPoll=()=>{}}){
   while(!signal?.aborted){
     if(state.faulty)throw new Error('state-write-failed');
     tick(now());
     try{
       const updates=await bale.updates(state.offset);
-      if(!signal?.aborted)await dispatchBatch(updates,{app,state,log});
+      if(!signal?.aborted){
+        if(Array.isArray(updates))try{onPoll();}catch{/* observability must not rewrite the transport outcome */}
+        await dispatchBatch(updates,{app,state,log});
+      }
     }catch(e){
       if(signal?.aborted)return;
       if(state.faulty)throw e;

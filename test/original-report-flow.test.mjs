@@ -100,12 +100,24 @@ test('Asynchronous ZIP verification rejects same-size corruption and symbolic al
  assert.equal(await db.cachedAsync(day),null);
 });
 
-test('A full original download queue is never presented as a successful request',async t=>{
- const {app,events}=fixture(t,{originals:{peek:()=>null,request:()=> 'full'}});
- await app.callback(query('zip',day),24);
- assert.equal(events.filter(x=>x.doc).length,0);
- assert.match(events.at(-1).text,/صف دانلود پر است/);
- assert.doesNotMatch(events.at(-1).text,/شمارهٔ پیگیری/);
+test('Official download registration has no pending-count cap and keeps a single durable FIFO consumer',async t=>{
+ const {app,events,db,folder}=fixture(t);
+ const spec={kind:'performance',range:day};
+ for(let id=100;id<145;id++){
+  if(id%2)assert.equal(db.requestReport(id,spec),'queued');
+  else await app.callback(query('refresh',day),id);
+ }
+ assert.equal(db.size(),45);
+ assert.equal(db.requestReport(100,spec),'duplicate');
+ assert.equal(events.filter(x=>x.text?.includes('شمارهٔ پیگیری:')).length,23);
+ const worker=new OriginalExports(folder,{now:()=>at});
+ try{
+  assert.equal(worker.claim().id,'100');
+  assert.equal(db.claim(),null);
+  worker.mark(100,'claimed','failed');
+  assert.equal(db.claim().id,'101');
+  assert.equal(worker.claim(),null);
+ }finally{worker.close();}
 });
 
 test('An unconfirmed Bale upload is not retried or replaced with regenerated files',async t=>{

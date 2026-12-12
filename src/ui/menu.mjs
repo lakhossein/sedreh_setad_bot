@@ -1,4 +1,5 @@
-import { VERSION,jalali,parseRange,periodDays } from '../domain/attendance.mjs';
+import { VERSION,jalali,periodDays } from '../domain/attendance.mjs';
+import {parseReportRange} from '../domain/report-range.mjs';
 
 export const HOME='منوی اصلی';
 export const RESTART='شروع مجدد';
@@ -26,8 +27,8 @@ const help=board([cb('نسخهٔ ربات','version')],[h()]);
 const guide=[
  'راهنمای بازوی ستاد سدره',
  'خروجی‌های فینتو: برای «تردد پرسنل» یا «کارکرد»، بازه را انتخاب کنید. ربات PDF و Excel اصلی را در یک ZIP می‌فرستد.',
- 'مرخصی: «مرخصی شرکت» یک Excel برای ماه انتخابی است. «ریز سالانهٔ مرخصی» یک Excel برای تمام سال و یک نفر است.',
- 'پروژه: بازه، نام پروژه و نام پرسنل را وارد کنید. خروجی Excel برای همان پروژه و همان نفر است.',
+ 'مرخصی: «مرخصی شرکت» یک Excel برای ماه انتخابی است. «ریز سالانهٔ مرخصی» یک Excel برای تمام سال و یک نفر از فهرست پرسنل است.',
+ 'پروژه: بازه و نام پروژه را مشخص کنید و پرسنل را از فهرست انتخاب کنید. خروجی Excel برای همان پروژه و همان نفر است.',
  'دریافت فایل: اگر خروجی همان انتخاب ذخیره شده باشد، زمان دریافت داده در پیام فایل می‌آید. با «دانلود تازه از فینتو» دوباره از فینتو می‌گیرد. برای کارهای طولانی شمارهٔ پیگیری می‌بینید.',
  'تردد ناقص: هر روز ساعت ۹ تهران، گزارش از اول ماه شمسی تا دیروز به تفکیک نفر و تاریخ ارسال می‌شود.',
  'گزارش‌ها: آخرین تأییدهای تردد و گزارش جداگانهٔ مرخصی را ببینید. ربات در ساعت ۱۲ و ۲۱ تهران بررسی می‌کند و مرخصی را تأیید نمی‌کند.',
@@ -63,8 +64,7 @@ function monthDays(ym){
 }
 function validDay(day,floor,today){
  if(!DATE.test(day)||day>today||+day.slice(8)>monthDays(day.slice(0,7))||floor&&day<floor)return false;
- if(!floor||day.slice(0,7)===floor.slice(0,7))return true;
- try {return periodDays(slash(floor),slash(day))<93;}catch{return false;}
+ return true;
 }
 function calendarBounds(ym,floor,today){
  const todayMonth=today.slice(0,7), floorMonth=floor?.slice(0,7);
@@ -72,11 +72,6 @@ function calendarBounds(ym,floor,today){
  const first=floorMonth===ym?+floor.slice(8):1;
  let last=monthDays(ym);
  if(ym===todayMonth)last=Math.min(last,+today.slice(8));
- if(floorMonth&&ym>floorMonth)try {
-  // One range calculation per month, rather than converting each day separately.
-  const elapsed=periodDays(slash(floor),slash(ym+'-01'));
-  last=Math.min(last,93-elapsed);
- }catch{return null;}
  return first<=last?[first,last]:null;
 }
 function calendar(mode,ym,floor,today) {
@@ -101,8 +96,8 @@ function calendar(mode,ym,floor,today) {
 }
 function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
- const range=parseRange(slash(a)+' تا '+slash(b));
- return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل‌های اصلی PDF و Excel در یک ZIP ارسال می‌شوند. اگر فایل همین بازه ذخیره شده باشد، همان ارسال می‌شود.',
+ const range=parseReportRange(slash(a)+' تا '+slash(b));
+ return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل‌های اصلی PDF و Excel ارسال می‌شوند. برای بازه‌های طولانی ممکن است چند فایل بگیرید.',
    kb:board([cb('دریافت ZIP','zip:'+a+':'+b)],[cb('دانلود تازه از فینتو','refresh:'+a+':'+b)],[back()])};
 }
 export function selectMenu(data,now=new Date()) {
@@ -134,7 +129,7 @@ export function selectMenu(data,now=new Date()) {
    if(a==='E')return datesConfirm(c,b,today);
  }
  if(['zip','refresh'].includes(action)&&a&&b&&c===undefined&&validDay(a,null,today)&&validDay(b,a,today)){
-   return {action,range:parseRange(slash(a)+' تا '+slash(b))};
+   return {action,range:parseReportRange(slash(a)+' تا '+slash(b))};
  }
  return null;
 }

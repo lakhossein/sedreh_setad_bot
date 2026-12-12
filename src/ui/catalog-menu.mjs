@@ -11,7 +11,7 @@ const back=cb('بازگشت به خروجی‌های فینتو','catalog');
 const fresh=cb('باز کردن فهرست خروجی‌ها','catalog');
 const catalog={
  text:'خروجی‌های اصلی فینتو\nنوع گزارش را انتخاب کنید.',
- kb:board([cb('تردد پرسنل | PDF و Excel','reports')],
+ kb:board([cb('فایل‌های آماده','ready')],[cb('تردد پرسنل | PDF و Excel','reports')],
   [cb('کارکرد | PDF و Excel','cat:p')],[cb('گزارش پروژه','cat:pj')],
   [cb('مرخصی شرکت | Excel','cat:vr')],[cb('ریز سالانهٔ مرخصی','cat:vd')],
   [cb('منوی اصلی','home')])
@@ -30,7 +30,7 @@ function renderRange(code,m){
    d.startsWith('refresh:')?'دانلود تازه از فینتو':b.text,'cr:'+code+':'+d);
  })));
  const text=m.range
-  ?'بازهٔ انتخابی: '+fa(m.range.from)+' تا '+fa(m.range.to)+'\n'+(def.scopes.length?'در گام بعد نام پروژه و پرسنل را وارد کنید.':'خروجی اصلی از فینتو، بدون بازسازی.')
+  ?'بازهٔ انتخابی: '+fa(m.range.from)+' تا '+fa(m.range.to)+'\n'+(def.scopes.length?'نام پروژه را وارد کنید، سپس پرسنل را از فهرست انتخاب کنید.':'خروجی اصلی از فینتو، بدون بازسازی.')
   :m.text.startsWith('فایل‌های ساعات کاری')?def.title+'\nبازهٔ گزارش را انتخاب کنید.':m.text;
  return {text,kb};
 }
@@ -84,7 +84,7 @@ export function selectCatalogMenu(data,now=new Date(),{projectReports=true}={}){
   if(!/^1[34]\d\d$/.test(a??'')||Number(a)>Number(jalali(now).slice(0,4))||c!==undefined||rest.length)return null;
   const year=Number(a);
   if(action==='cy'&&b===undefined)return yearMenu(code,year,now);
-  if(action==='cm'&&b===undefined)return {text:def.title+' | تمام سال '+fa(year)+'\nدر گام بعد نام دقیق پرسنل را وارد کنید.',
+  if(action==='cm'&&b===undefined)return {text:def.title+' | تمام سال '+fa(year)+'\nدر گام بعد پرسنل را از فهرست انتخاب کنید.',
    kb:board([cb('دریافت Excel','cx:'+code+':'+year+':c')],
     [cb('دانلود تازه از فینتو','cx:'+code+':'+year+':r')],[cb('تغییر سال','cat:'+code)])};
   if(action==='cx'&&['c','r'].includes(b))return {action:'catalog-request',spec:{kind,year},update:b==='r'};
@@ -95,16 +95,16 @@ export function selectCatalogMenu(data,now=new Date(),{projectReports=true}={}){
  const month=boundedMonth(a,b,now);
  if(!month)return null;
  if(action==='cm'&&c===undefined)return {text:def.title+' | '+monthNames[month.month-1]+' '+fa(month.year)+'\n'+
-  (def.scopes.length?'در گام بعد نام دقیق پرسنل را وارد کنید.':'خروجی اصلی Excel از فینتو، بدون بازسازی.'),
+  (def.scopes.length?'در گام بعد پرسنل را از فهرست انتخاب کنید.':'خروجی اصلی Excel از فینتو، بدون بازسازی.'),
   kb:board([cb('دریافت Excel','cx:'+code+':'+a+':'+b+':c')],
    [cb('دانلود تازه از فینتو','cx:'+code+':'+a+':'+b+':r')],
    [cb('تغییر ماه','cy:'+code+':'+a)])};
  if(action==='cx'&&['c','r'].includes(c))return {action:'catalog-request',spec:{kind,month},update:c==='r'};
  return null;
 }
-export function requestScope(scope){
- return {text:(scope==='person'?'نام و نام خانوادگی پرسنل را دقیقاً مثل فینتو بنویسید.':'نام پروژه را دقیقاً مثل فینتو بنویسید.')+
-  '\nاگر فیلتر معتبر پیدا نشود، فایل ارسال نمی‌شود.',kb:board([back])};
+export function requestScope(){
+ return {text:'نام پروژه را دقیقاً مثل فینتو بنویسید.'+
+  '\nاگر پروژهٔ معتبر پیدا نشود، فایل ارسال نمی‌شود.',kb:board([back])};
 }
 export const confirmScope=(spec,token)=>({text:titleForReport(spec)+'\nنام انتخابی را بررسی و درخواست را ثبت کنید.',
  kb:board([cb('ثبت درخواست','ct:'+token)],[back])});

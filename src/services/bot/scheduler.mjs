@@ -6,7 +6,7 @@ export function makeScheduler({app,cache,visual,responseCache,state,innerCache,i
     if(innerCache&&!cacheJob&&+now-lastCacheCheck>=5*60_000) {
       lastCacheCheck=+now;
       cacheJob=Promise.resolve().then(()=>cache.refresh()).then(r=>{
-        if(r.value?.hours==='stale'||r.value?.leave==='stale')log.error('A cached source could not update.');
+        if(r.value?.hours==='stale'||r.value?.leave==='stale'||r.value?.roster==='stale')log.error('A cached source could not update.');
         if(r.value?.leave==='updated'||r.value?.hours==='updated')responseCache.clearViews();
         if(r.value?.leave==='updated'||!lastCardReady){
           lastCardReady=true;

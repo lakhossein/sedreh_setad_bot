@@ -2,11 +2,14 @@ import {readFileSync} from 'node:fs';
 import {Relay} from '../../adapters/dot/relay.mjs';
 import {Bale} from '../../adapters/bale/client.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
+import {lockState} from '../../runtime/state-guard.mjs';
 
 export async function run({env=process.env,args=process.argv.slice(2),io=console,
   read=()=>readFileSync(0,'utf8'),baleFor=token=>new Bale(token)}={}) {
+  let writeLock;
   try{
     if(!env.STATE_DIR||env.DOT_BRIDGE!=='queue')throw new Error('bridge-off');
+    writeLock=lockState(env.STATE_DIR,{create:true});
     const queue=new Relay(env.STATE_DIR,env.BALE_OWNER_ID);
     const [cmd,id]=args;
     if(cmd==='claim'){
@@ -23,6 +26,7 @@ export async function run({env=process.env,args=process.argv.slice(2),io=console
       io.log('withheld');
     }else throw new Error('bad-command');
   }catch{io.error('Bridge operation failed. Check mode, state permissions and job status.');return 1;}
+  finally{writeLock?.release();}
   return 0;
 }
 

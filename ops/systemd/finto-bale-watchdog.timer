@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the local Sedreh bot every five minutes while the host is running
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=1s
+Persistent=true
+Unit=finto-bale-watchdog.service
+
+[Install]
+WantedBy=timers.target

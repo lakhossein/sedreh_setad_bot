@@ -46,7 +46,8 @@ test('All labeled menu controls are full width; only short numeric calendar days
 });
 test('Attendance legacy is distinct; monthly leave is company-wide and leave details are annual only',()=>{
  const all=selectCatalogMenu('v4:catalog',now).kb.inline_keyboard.flat();
- assert.equal(all[0].callback_data,'v4:reports');
+ assert.equal(all[0].callback_data,'v4:ready');
+ assert.equal(all[1].callback_data,'v4:reports');
  assert.deepEqual(selectCatalogMenu('v4:cx:vr:1405:9:c',now),{action:'catalog-request',spec:vacation,update:false});
  assert.deepEqual(selectCatalogMenu('v4:cx:vd:1405:c',now).spec,{kind:'vacation-details',year:1405});
  assert.match(selectCatalogMenu('v4:cat:vd',now).text,/تمام سال/);
@@ -117,17 +118,17 @@ test('Unverified project option and missing filter are blocked; exact unique lab
  }
  assert.equal(originals.verifyReportManifest(2,payload(project,{range,project:{name:'پروژه نمونه',unique:true},person})).metadata.project,'پروژه نمونه');
 });
-test('Interactive annual report requires explicit name confirmation and emits a durable receipt; project is off',async t=>{
+test('Interactive annual report requires roster-button selection and confirmation and emits a durable receipt; project is off',async t=>{
  const {originals}=setup(t), events=[];
- const app=makeApp({owner:'99',now:()=>+now,originals,projectReports:false,bale:{
+ const app=makeApp({owner:'99',now:()=>+now,originals,roster:{snapshot:()=>({captured:+now,people:[{...person,active:true}]})},projectReports:false,bale:{
   answer:async()=>{},send:async(_,text,kb)=>events.push({text,kb}),edit:async(_,mid,text,kb)=>events.push({mid,text,kb}),
  }});
  await app.callback(qr('v4:cr:pj:zip:1405-09-01:1405-09-15'),10);
  assert.match(events.at(-1).text,/فعلاً غیرفعال/);
  assert.equal(originals.claim(),null);
  await app.callback(qr('v4:cx:vd:1405:c'),11);
- assert.match(events.at(-1).text,/نام و نام خانوادگی/);
- await app.message(msg(person.name),12);
+ assert.match(events.at(-1).text,/نام را از فهرست/);
+ await app.callback(qr(events.at(-1).kb.inline_keyboard[0][0].callback_data),12);
  const pending=events.at(-1);
  assert.match(pending.text,/تمام سال 1405/);
  assert.equal(originals.claim(),null);
@@ -135,11 +136,11 @@ test('Interactive annual report requires explicit name confirmation and emits a 
  assert.ok(!token.includes(person.name));
  await app.callback(qr(token),13);
  assert.match(events.at(-1).text,/شمارهٔ پیگیری: 13/);
- assert.deepEqual(originals.claim(),{id:'13',...details,source:sources(details.kind)});
+ assert.deepEqual(originals.claim(),{id:'13',...details,scope:{person},source:sources(details.kind)});
 });
-test('Project asks for both exact names before confirmation and the standalone guide opens from home',async t=>{
+test('Project uses its exact name plus a roster-button selection before confirmation and the standalone guide opens from home',async t=>{
  const {originals}=setup(t), events=[];
- const app=makeApp({owner:'99',now:()=>+now,originals,bale:{
+ const app=makeApp({owner:'99',now:()=>+now,originals,roster:{snapshot:()=>({captured:+now,people:[{...person,active:true}]})},bale:{
   answer:async()=>{},send:async(_,text,kb)=>events.push({text,kb}),edit:async(_,mid,text,kb)=>events.push({mid,text,kb}),
  }});
  assert.equal(keyboard.inline_keyboard.find(row=>row[0].callback_data==='v4:ver')[0].text,'راهنما');
@@ -149,15 +150,15 @@ test('Project asks for both exact names before confirmation and the standalone g
  await app.callback(qr('v4:cr:pj:zip:1405-09-01:1405-09-15'),10);
  assert.match(events.at(-1).text,/نام پروژه/);
  await app.message(msg(project.scope.project.name),11);
- assert.match(events.at(-1).text,/نام و نام خانوادگی پرسنل/);
+ assert.match(events.at(-1).text,/نام را از فهرست/);
  assert.equal(originals.claim(),null);
- await app.message(msg(person.name),12);
+ await app.callback(qr(events.at(-1).kb.inline_keyboard[0][0].callback_data),12);
  const pending=events.at(-1);
  assert.match(pending.text,/پروژه: پروژه نمونه/);
  assert.match(pending.text,/پرسنل: نام نمونه/);
  await app.callback(qr(pending.kb.inline_keyboard[0][0].callback_data),13);
  assert.match(events.at(-1).text,/شمارهٔ پیگیری: 13/);
- assert.deepEqual(originals.claim(),{id:'13',...project,source:sources(project.kind),gregorian:{from:'2026-11-22',to:'2026-12-06'}});
+ assert.deepEqual(originals.claim(),{id:'13',...project,scope:{...project.scope,person},source:sources(project.kind),gregorian:{from:'2026-11-22',to:'2026-12-06'}});
 });
 test('Single XLSX delivery is a protected original attachment, not a ZIP or renderer result',async()=>{
  const transport=[];
