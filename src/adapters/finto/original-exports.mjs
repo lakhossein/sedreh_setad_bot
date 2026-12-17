@@ -230,7 +230,7 @@ export class OriginalExports {
     paths.add(file);
    }
    const clean=person.name.normalize('NFKC').replace(/[^\p{L}\p{M}\p{N} _-]+/gu,'').trim().slice(0,85);
-   return {label:String(i+1).padStart(3,'0')+' - '+(clean||'پرسنل'),pdf:e.pdf,xlsx:e.xlsx};
+   return {label:String(i+1).padStart(3,'0')+' - '+(clean||'پرسنل'),personFolder:clean||'پرسنل',pdf:e.pdf,xlsx:e.xlsx};
   });
   return {id:idOf(id),range,captured:proof.checkedAt,files};
  }

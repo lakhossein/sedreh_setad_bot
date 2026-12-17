@@ -10,7 +10,7 @@ export async function run({env=process.env,args=process.argv.slice(2),io=console
   const slot=args[0]??'';
   let writeLock;
   try{
-    if(!/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:12|21|\d{4})$/.test(slot)||!env.STATE_DIR||
+    if(!/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:10|12|14|21|\d{4})$/.test(slot)||!env.STATE_DIR||
       !/^[1-9]\d{1,19}$/.test(env.BALE_OWNER_ID??''))throw new Error('configuration');
     writeLock=lockState(env.STATE_DIR,{create:true});
     const time=now(), report=leaveReport(JSON.parse(read()),time);

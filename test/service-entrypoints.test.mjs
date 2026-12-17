@@ -54,7 +54,7 @@ test('bot composition dispatches and checkpoints before a reply, and external sc
       sent.push(args);return {message_id:1};
     },
   }}),poll:async runtime=>{
-    runtime.tick(new Date('2026-12-12T08:30:00Z')); // 12:00 Tehran
+    runtime.tick(new Date('2026-12-12T10:30:00Z')); // 14:00 Tehran
     const m={text:'/start',from:{id:99},chat:{id:99,type:'private'}};
     await dispatchBatch([{update_id:100,message:m},{update_id:100,message:m}],runtime);
   }});

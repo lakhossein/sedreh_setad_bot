@@ -155,6 +155,34 @@ def verify_xlsx_scope(kind,payload,metadata):
     else:
         raise ValueError('unknown-workbook-scope')
 
+def attendance_entry_paths(files, period):
+    start, end = (period[k].replace('/', '-') for k in ('from', 'to'))
+    year, month, _ = start.split('-')
+    folders = {}
+    for item in files:
+        folder = item['personFolder']
+        label = item['label']
+        if not isinstance(label, str) or not re.fullmatch(r'[0-9]{3} - [^/\\\x00-\x1f]{1,85}', label):
+            raise ValueError('invalid-staff-label')
+        if (not isinstance(folder, str) or not 1 <= len(folder) <= 85 or
+                folder.endswith((' ', '.')) or
+                not all(c in ' _-' or unicodedata.category(c)[0] in 'LMN' for c in folder)):
+            raise ValueError('invalid-staff-folder')
+        if re.fullmatch(r'(?i:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])', folder):
+            folder = '_' + folder
+        folders.setdefault(folder.casefold(), []).append(item['label'])
+    result = {}
+    for item in files:
+        folder = item['personFolder']
+        if re.fullmatch(r'(?i:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])', folder):
+            folder = '_' + folder
+        # The label is already scoped to a verified, uniquely numbered employee.
+        # Keep a distinct literal name for collisions, including on Windows.
+        if len(folders[folder.casefold()]) > 1:
+            folder += ' (' + item['label'].split(' ', 1)[0] + ')'
+        result[item['label']] = f'{year}/{year}{month}/{folder}/کارکرد {start} تا {end}'
+    return result
+
 def package(data):
     files=data['files']
     kind=data.get('kind')
@@ -175,13 +203,14 @@ def package(data):
     buffer=io.BytesIO()
     known=[]
     size=0
+    bases=attendance_entry_paths(files,data['range']) if kind is None else {}
     with ZipFile(buffer,'w',compression=ZIP_DEFLATED,compresslevel=4) as dst:
         for item in files:
             label=item['label']
             if not isinstance(label,str) or not 5<=len(label)<=95 or '/' in label or '\\' in label or any(ord(c)<32 for c in label):
                 raise ValueError('label')
             for ext in ('pdf','xlsx'):
-                name=label+'.'+ext
+                name=bases.get(label,label)+'.'+ext
                 buf=checked(item[ext],ext)
                 if kind=='performance' and ext=='xlsx':
                     verify_xlsx_scope(kind,buf,data['metadata'])

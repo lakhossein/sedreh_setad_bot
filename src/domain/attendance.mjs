@@ -1,7 +1,7 @@
-export const VERSION = '0.0.12';
+export const VERSION = '0.0.13';
 export const REPORT = 'گزارش ساعات کاری';
 export const TZ = 'Asia/Tehran';
-export const TIMES = [12, 21];
+export const TIMES = Object.freeze([10, 14, 21]);
 const persian = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
   timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'
 });

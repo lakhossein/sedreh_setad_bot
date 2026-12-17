@@ -8,12 +8,14 @@ import {makeAttendanceScan} from './attendance-scan.mjs';
 import {makeReportRequests} from './report-requests.mjs';
 import {readyCode,readyMenu,latestOriginal,incompleteView} from './ready-reports.mjs';
 import {PersonnelPicker,parsePersonnelCallback} from '../ui/personnel-picker.mjs';
+import {LeaveReviewView,decodeLeaveCallback} from '../ui/leave-decisions.mjs';
 export { keyboard };
 const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
 const rangeError='بازه نامعتبر است. تاریخ‌ها باید شمسی و به ترتیب، حداکثر تا امروز باشند.';
 
-export function makeApp({bale,finto,owner,originals,roster,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,projectReports=true,lookback=31,max=20,now=()=>Date.now()}) {
+export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,projectReports=true,lookback=31,max=20,now=()=>Date.now()}) {
   let pendingUntil=0,pendingScope=null,scopeConfirm=null;
+  const leaveView=new LeaveReviewView({owner,store:leaveDecisions,now});
   const picker=new PersonnelPicker(roster,{now});
   function acknowledge(query,text){
     try {void Promise.resolve(bale.answer(query.id,text)).catch(()=>{});}catch{}
@@ -83,12 +85,47 @@ export function makeApp({bale,finto,owner,originals,roster,approver,remember,att
     const m=(name,val,result)=>name+': '+(val?stamp(val):'هیچ دادهٔ تأییدشده‌ای نیست')+(result==='stale'?' (تازه‌سازی ناموفق؛ نسخهٔ قبلی)':'');
     return 'وضعیت داده‌های ذخیره‌شده\n'+m('کارکرد',s.hours,x.hours)+'\n'+m('مرخصی',s.leave,x.leave)+'\n'+m('آخرین تأییدهای تردد',s.approval)+(Object.hasOwn(s,'roster')?'\n'+m('فهرست پرسنل',s.roster,x.roster):'');
   }
+  async function handleLeave(query,updateId,tap){
+    picker.clear();pendingUntil=0;pendingScope=null;scopeConfirm=null;
+    if(tap.kind==='open'){await showMenu(query,leaveView.reload());return;}
+    if(tap.kind==='history'){leaveView.clear();await showMenu(query,leaveView.history());return;}
+    if(tap.kind==='refresh'){
+      leaveView.clear();
+      if(!leaveDecisions?.refresh){
+        await showMenu(query,leaveView.reload());return;
+      }
+      await processAcknowledged(updateId,'leave-review',null,async()=>{
+        try{await leaveDecisions.refresh(finto,owner);}
+        catch{
+          await bale.send(owner,'فهرست تازه از فینتو تأیید نشد. هیچ درخواستی تغییر نکرد.',nav);return;
+        }
+        const view=leaveView.reload();
+        await bale.send(owner,view.text,view.kb);
+      });
+      return;
+    }
+    if(tap.kind==='confirm'||tap.kind==='cancel'){
+      await showMenu(query,leaveView.finish(tap.token,updateId,tap.kind==='cancel'));return;
+    }
+    const screen=leaveView.match(tap);
+    if(!screen){await showMenu(query,leaveView.reload());return;}
+    if(tap.kind==='p'||tap.kind==='d'){
+      leaveView.dropConfirm();
+      await showMenu(query,tap.kind==='p'?leaveView.page(screen,tap.n):leaveView.details(screen,tap.n));
+    }else if(tap.kind==='a')await showMenu(query,leaveView.startConfirm(screen,tap.n,'approve'));
+    else if(tap.kind==='r')await showMenu(query,leaveView.startConfirm(screen,tap.n,'reject'));
+  }
   return {
     async callback(query,updateId) {
       if(!allowedCallback(query,owner)) return;
+      const leaveTap=decodeLeaveCallback(query.data);
+      if(leaveTap){
+        acknowledge(query,'در حال پردازش…');
+        await handleLeave(query,updateId,leaveTap);return;
+      }
       const ready=readyCode(query.data);
       if(ready){
-        acknowledge(query,'در حال پردازش…');
+        leaveView.clear();acknowledge(query,'در حال پردازش…');
         if(ready==='menu'){await showMenu(query,readyMenu({projectReports}));return;}
         if(ready==='j'&&!projectReports){await replyMenu(readyMenu({projectReports}));return;}
         if(ready==='i'){
@@ -110,6 +147,7 @@ export function makeApp({bale,finto,owner,originals,roster,approver,remember,att
         const session=picker.match(staffTap);
         acknowledge(query,session?'در حال پردازش…':'این فهرست منقضی شده است.');
         if(!session)return;
+        leaveView.clear();
         if(staffTap.action==='a'||staffTap.action==='i'){
           const view=picker.view(session,staffTap.action,staffTap.n);
           if(view)await showMenu(query,view);
@@ -135,7 +173,7 @@ export function makeApp({bale,finto,owner,originals,roster,approver,remember,att
         responseCache.view('menu:'+jalali(at)+':'+query.data,pick):pick();
       acknowledge(query,v?'در حال پردازش…':'این دکمه دیگر معتبر نیست.');
       if(!v)return;
-      pendingUntil=0;pendingScope=null;
+      leaveView.clear();pendingUntil=0;pendingScope=null;
       if(v.action==='catalog-token'){
         const match=scopeConfirm;
         if(!match||match.token!==v.token||match.until<=now()){
@@ -191,17 +229,17 @@ export function makeApp({bale,finto,owner,originals,roster,approver,remember,att
       if(!allowed(message,owner)||typeof message.text!=='string') return;
       const text=message.text.trim();
       if(text==='/start'||text==='/version'||text===HOME||text===RESTART){
-        pendingUntil=0;pendingScope=null;scopeConfirm=null;picker.clear();
+        leaveView.clear();pendingUntil=0;pendingScope=null;scopeConfirm=null;picker.clear();
         if(text==='/start'&&!cache?.bottomReady?.(owner)){
           const installed=await bale.send(owner,'دکمهٔ «شروع مجدد» در منوی پایین همین گفت‌وگوست.',bottomKeyboard);
           if(Number.isSafeInteger(installed?.message_id)&&installed.message_id>0)cache?.markBottom?.(owner);
         }
         await bale.send(owner,title,keyboard);
       } else if(text==='/cancel') {
-        pendingUntil=0;pendingScope=null;scopeConfirm=null;picker.clear();
+        leaveView.clear();pendingUntil=0;pendingScope=null;scopeConfirm=null;picker.clear();
         await bale.send(owner,'گزارش لغو شد.',keyboard);
       } else if(text===REPORT||text==='/report'){
-        pendingScope=null;scopeConfirm=null;picker.clear();
+        leaveView.clear();pendingScope=null;scopeConfirm=null;picker.clear();
         pendingUntil=now()+10*60_000;
         const m=rangeMenu(new Date(now()));
         await bale.send(owner,m.text+'\n'+rangeHint,m.kb);

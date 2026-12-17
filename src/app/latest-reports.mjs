@@ -36,7 +36,7 @@ export function latestProvider(state,cache) {
   if(kind==='leave'){
    try{
     const path=resolve(state,'leave-reports');
-    const reports=readdirSync(path).filter(x=>/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:12|21|\d{4})\.json$/.test(x))
+    const reports=readdirSync(path).filter(x=>/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:10|12|14|21|\d{4})\.json$/.test(x))
        .map(x=>JSON.parse(readFileSync(resolve(path,x),'utf8')))
        .filter(x=>x.status==='confirmed'&&Array.isArray(x.items)&&x.count===x.items.length&&x.items.length<=500&&
            Number.isFinite(Date.parse(x.created)))

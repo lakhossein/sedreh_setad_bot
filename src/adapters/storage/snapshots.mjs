@@ -94,7 +94,7 @@ export class SnapshotStore {
   this.db.prepare("INSERT INTO settings VALUES(?,'confirmed') ON CONFLICT(k) DO UPDATE SET value=excluded.value").run('bottom-keyboard:'+owner);
  }
  register(id,kind,range) {
-  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual','catalog','roster'].includes(kind))throw new Error('invalid-job');
+  if(!/^[1-9]\d{0,15}$/.test(String(id))||!['zip','refresh','fresh','visual','catalog','roster','leave-review'].includes(kind))throw new Error('invalid-job');
   const t=this.now();
   const r=range?key(['zip','catalog'].includes(kind)?validReportRange(range):validRange(range)):'';
   return this.db.prepare('INSERT OR IGNORE INTO work_receipts VALUES(?,?,?,?,?,?)').run(String(id),kind,r,'registered',t,t).changes===1;
@@ -136,7 +136,7 @@ export function makeCache(store,finto,{now=Date.now,roster}={}){
  function importLeave(){
   try {
    const folder=resolve(store.folder,'leave-reports');
-   const files=readdirSync(folder).filter(x=>/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:12|21|\d{4})\.json$/.test(x))
+   const files=readdirSync(folder).filter(x=>/^(?:manual-)?\d{4}-\d{2}-\d{2}-(?:10|12|14|21|\d{4})\.json$/.test(x))
     .map(x=>JSON.parse(readFileSync(resolve(folder,x),'utf8')))
     .filter(x=>x.status==='confirmed'&&Array.isArray(x.items)&&x.count===x.items.length&&Number.isFinite(Date.parse(x.created)))
     .sort((a,b)=>Date.parse(b.created)-Date.parse(a.created));

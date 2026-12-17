@@ -37,10 +37,16 @@ test('Persian days and strict date range',()=>{
   assert.throws(()=>parseRange(s));
  assert.equal(jalali(dt),'1405/09/21');
 });
-test('12:00 and 21:00 Tehran, once per slot key',()=>{
- assert.equal(due(dt),'1405/09/21-12');
- assert.equal(due(new Date('2026-12-12T17:30:40Z')),'1405/09/21-21');
- assert.equal(due(new Date('2026-12-12T17:36:00Z')),null);
+test('manual attendance is due only in the first five minutes at 10, 14 and 21 Tehran',()=>{
+ for(const [utc,slot] of [['06:30','10'],['10:30','14'],['17:30','21']]){
+   const [h,m]=utc.split(':').map(Number);
+   const at=Date.UTC(2026,11,12,h,m);
+   assert.equal(due(new Date(at-1)),null);
+   assert.equal(due(new Date(at)),`1405/09/21-${slot}`);
+   assert.equal(due(new Date(at+299_999)),`1405/09/21-${slot}`);
+   assert.equal(due(new Date(at+300_000)),null);
+ }
+ assert.equal(due(dt),null); // Retired noon slot.
 });
 test('No leave category can be enabled',()=>{
  assert.throws(()=>workTypes(configs,['vacation']));
