@@ -50,7 +50,7 @@ test('Official cache requires the exact range and upload contains original bytes
  assert.deepEqual(file.doc,bytes);
  assert.equal(file.owner,'8');
  assert.deepEqual(file.range,wide);
- assert.match(file.source,/PDF و Excel.*\nزمان دریافت داده: 1405-09-21 18:00 تهران/);
+ assert.match(file.source,/PDF و Excel\*\n\nزمان دریافت داده: 1405-09-21 18:00 تهران/);
  assert.match(file.source,/شمارهٔ پیگیری: 20/);
  assert.equal(db.claim(),null);
 

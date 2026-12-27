@@ -1,5 +1,6 @@
 import {reports,selectReport} from '../domain/report-catalog.mjs';
 import {validRange,stamp} from '../domain/report-range.mjs';
+import {escape,heading,label,sections} from '../domain/format.mjs';
 
 const readyCodes=Object.freeze({a:'attendance',p:'performance',m:'vacation-report',y:'vacation-details',j:'project-report',i:'incomplete'});
 const shortNames={a:'تردد پرسنل',p:'کارکرد',m:'مرخصی شرکت',y:'ریز سالانهٔ مرخصی',j:'تردد پروژه',i:'تردد ناقص'};
@@ -12,7 +13,8 @@ export function readyCode(data) {
   return code??null;
 }
 export function readyMenu({projectReports=true}={}) {
-  return {text:'خروجی‌های آمادهٔ فینتو\nآخرین نسخهٔ ذخیره‌شده با بازه و زمان برداشت ارسال می‌شود.',kb:kb(
+  return {text:sections(heading('خروجی‌های آمادهٔ فینتو'),
+    'آخرین نسخهٔ ذخیره‌شده با بازه و زمان برداشت ارسال می‌شود.'),kb:kb(
     ...Object.keys(readyCodes).filter(x=>projectReports||x!=='j').map(code=>[shortNames[code],'rd:'+code]),back
   )};
 }
@@ -33,10 +35,10 @@ export function latestOriginal(originals,code) {
 export function incompleteView(snapshot) {
   if(!snapshot)return {text:'هنوز گزارش تأییدشدهٔ تردد ناقص ذخیره نشده است.',kb:kb(back)};
   const {from,to}=validRange(snapshot.range);
-  const header='تردد ناقص | '+from+' تا '+to+'\nزمان برداشت: '+stamp(snapshot.captured);
+  const header=sections(heading('تردد ناقص | '+from+' تا '+to),label('زمان برداشت',stamp(snapshot.captured)));
   const rows=snapshot.data?.people;
   if(!Array.isArray(rows)||rows.length>150)throw new Error('invalid-incomplete-snapshot');
-  const lines=rows.map(p=>p.name+' | '+p.dates.join('، '));
+  const lines=rows.map(p=>'• '+escape(p.name)+' | '+escape(p.dates.join('، ')));
   const parts=[header];
   for(const line of lines) {
     if(parts.at(-1).length+line.length+1>3000) parts.push(header);

@@ -4,7 +4,7 @@ import {Finto} from '../../adapters/finto/client.mjs';
 import {jalali} from '../../domain/attendance.mjs';
 import {resolveTokens} from '../../runtime/credentials.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
-import {DAY,fa,faDate,hm,loadMapping,sendManagers,unitSummaries} from './ops-common.mjs';
+import {DAY,escape,fa,faDate,heading,hm,label,loadMapping,sections,sendManagers,unitSummaries} from './ops-common.mjs';
 export function lastWeek(now=new Date()){
   const tehran=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Tehran'}));
   const sinceSaturday=(tehran.getDay()+1)%7; // Sat=0 ... Fri=6
@@ -19,10 +19,10 @@ export async function main(args=process.argv.slice(2)){
   const units=await unitSummaries(new Finto(env.FINTO_TOKEN),map,range);
   console.log(JSON.stringify({range,units:units.size,dry:args.includes('--dry')}));
   if(args.includes('--dry'))return 0;
-  const lines=[`گزارش هفتگی ستاد — ${faDate(range.from)} تا ${faDate(range.to)}`];
+  const lines=[heading(`گزارش هفتگی ستاد — ${faDate(range.from)} تا ${faDate(range.to)}`)];
   for(const [unit,u] of units)
-    lines.push(`\nزیرمجموعهٔ ${unit} (${fa(u.people)} نفر)\nروز کاری: ${fa(u.duty)} | حضور: ${hm(u.present)} | کسری: ${hm(u.absent)} | اضافه‌کاری: ${hm(u.overtime)}\nروز مرخصی: ${fa(u.leave)} | تردد ناقص: ${fa(u.incomplete)}`);
-  await sendManagers(env,lines.join('\n'));
+    lines.push(`*زیرمجموعهٔ ${escape(unit)}* (${fa(u.people)} نفر)\n${label('روز کاری',fa(u.duty))} | ${label('حضور',hm(u.present))} | ${label('کسری',hm(u.absent))} | ${label('اضافه‌کاری',hm(u.overtime))}\n${label('روز مرخصی',fa(u.leave))} | ${label('تردد ناقص',fa(u.incomplete))}`);
+  await sendManagers(env,sections(...lines));
   return 0;
 }
 if(isEntryPoint(import.meta.url))process.exitCode=await main();

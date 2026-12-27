@@ -106,7 +106,7 @@ test('Scope proof checks actual official page, exact dates, exact unique person 
  originals.rememberReport(doc,fakeZip);
  assert.equal(originals.cachedReport({...details,scope:{person:{name:'نام دیگر'}}}),null);
  assert.equal(originals.cachedReport({...details,year:1404}),null);
- assert.match(titleForReport(details),/تمام سال 1405/);
+ assert.match(titleForReport(details),/\*تمام سال:\* 1405/);
 });
 test('Unverified project option and missing filter are blocked; exact unique label need not invent an ID',t=>{
  const {originals}=setup(t);
@@ -130,7 +130,7 @@ test('Interactive annual report requires roster-button selection and confirmatio
  assert.match(events.at(-1).text,/نام را از فهرست/);
  await app.callback(qr(events.at(-1).kb.inline_keyboard[0][0].callback_data),12);
  const pending=events.at(-1);
- assert.match(pending.text,/تمام سال 1405/);
+ assert.match(pending.text,/\*تمام سال:\* 1405/);
  assert.equal(originals.claim(),null);
  const token=pending.kb.inline_keyboard[0][0].callback_data;
  assert.ok(!token.includes(person.name));
@@ -154,8 +154,8 @@ test('Project uses its exact name plus a roster-button selection before confirma
  assert.equal(originals.claim(),null);
  await app.callback(qr(events.at(-1).kb.inline_keyboard[0][0].callback_data),12);
  const pending=events.at(-1);
- assert.match(pending.text,/پروژه: پروژه نمونه/);
- assert.match(pending.text,/پرسنل: نام نمونه/);
+ assert.match(pending.text,/\*پروژه:\* پروژه نمونه/);
+ assert.match(pending.text,/\*پرسنل:\* نام نمونه/);
  await app.callback(qr(pending.kb.inline_keyboard[0][0].callback_data),13);
  assert.match(events.at(-1).text,/شمارهٔ پیگیری: 13/);
  assert.deepEqual(originals.claim(),{id:'13',...project,scope:{...project.scope,person},source:sources(project.kind),gregorian:{from:'2026-11-22',to:'2026-12-06'}});

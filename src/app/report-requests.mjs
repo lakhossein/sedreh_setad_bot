@@ -3,10 +3,11 @@ import {snapshotTime} from '../domain/report-range.mjs';
 import {nav,refreshRange} from '../ui/menu.mjs';
 import {catalogNav} from '../ui/catalog-menu.mjs';
 import {sendBatch,verifyBatch} from './report-batch-delivery.mjs';
+import {heading,sections} from '../domain/format.mjs';
 
 // Report selection and durable enqueueing only; file verification and uploads are worker tasks.
 export function makeReportRequests({owner,bale,originals,processAcknowledged,span}) {
-  const downloadName='فایل‌های اصلی فینتو | PDF و Excel';
+  const downloadName=heading('فایل‌های اصلی فینتو | PDF و Excel');
   async function queueExport(updateId,range,alreadyAcknowledged=false,reuse=false){
     let status;
     try {status=originals.request(updateId,range,reuse?{reuse}:undefined);}
@@ -18,7 +19,8 @@ export function makeReportRequests({owner,bale,originals,processAcknowledged,spa
     if(status!=='queued')throw new Error('invalid-export-status');
     if(alreadyAcknowledged)return;
     try{
-      await bale.send(owner,'درخواست دانلود فایل‌های اصلی فینتو ثبت شد و در صف پردازش است.\nشمارهٔ پیگیری: '+updateId+span(range),nav);
+      await bale.send(owner,sections(heading('درخواست دانلود فایل‌های اصلی فینتو ثبت شد و در صف پردازش است.'),
+        'شمارهٔ پیگیری: '+updateId+span(range)),nav);
     }catch{/* job is durable; never retry an ambiguous receipt */}
   }
   async function useDurableCache(updateId,kind,range,navMarkup,reserve,read,send){
@@ -68,7 +70,8 @@ export function makeReportRequests({owner,bale,originals,processAcknowledged,spa
     };
     const send=async({batch,stored})=>{
       if(batch){await sendBatch({batch,storage:originals.batches,bale,owner,id:updateId,title:downloadName,alreadyVerified:true});return;}
-      const delivered=await bale.archive(owner,stored.bytes,range,downloadName+'\n'+snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId);
+      const delivered=await bale.archive(owner,stored.bytes,range,
+        sections(downloadName,snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId));
       if(!Number.isSafeInteger(delivered?.message_id)||delivered.message_id<1)throw new Error('unconfirmed-delivery');
     };
     if(await useDurableCache(updateId,'zip',range,refreshRange(range),()=>originals.request(updateId,range,{reuse:true}),read,send))return;
@@ -88,7 +91,7 @@ export function makeReportRequests({owner,bale,originals,processAcknowledged,spa
     if(status==='duplicate')return;
     if(status!=='queued')throw new Error('invalid-catalog-status');
     if(!acknowledged)try{
-      await bale.send(owner,titleForReport(spec)+'\nدرخواست ثبت شد و در صف دانلود است.\nشمارهٔ پیگیری: '+updateId,catalogNav);
+      await bale.send(owner,sections(titleForReport(spec),'درخواست ثبت شد و در صف دانلود است.\nشمارهٔ پیگیری: '+updateId),catalogNav);
     }catch{/* the durable request stands, and an ambiguous receipt is never resent */}
   }
   async function reportFromCatalog(updateId,selection,update){
@@ -114,7 +117,7 @@ export function makeReportRequests({owner,bale,originals,processAcknowledged,spa
     const send=async({batch,stored})=>{
       if(batch){await sendBatch({batch,storage:originals.batches,bale,owner,id:updateId,title:titleForReport(spec),alreadyVerified:true});return;}
       const {name,mime}=documentForReport(spec);
-      const caption=titleForReport(spec)+'\n'+snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId;
+      const caption=sections(titleForReport(spec),snapshotTime(stored.captured)+'\nشمارهٔ پیگیری: '+updateId);
       const delivered=await bale.document(owner,stored.bytes,name,caption,mime);
       if(!Number.isSafeInteger(delivered?.message_id)||delivered.message_id<1)throw new Error('unconfirmed-catalog-delivery');
     };

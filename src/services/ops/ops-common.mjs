@@ -4,6 +4,7 @@ import {Bale} from '../../adapters/bale/client.mjs';
 import {jalali,dateValue,minutes} from '../../domain/attendance.mjs';
 export const DAY=86400000;
 export {fa} from '../../domain/fa.mjs';
+export {escape,heading,label,sections} from '../../domain/format.mjs';
 export const faDate=s=>fa(String(s).replaceAll('-','/'));
 export const hm=min=>fa(Math.floor(min/60))+':'+fa(String(min%60).padStart(2,'0'));
 export function loadMapping(env){

@@ -2,6 +2,7 @@ import { VERSION,jalali,periodDays } from '../domain/attendance.mjs';
 import {parseReportRange} from '../domain/report-range.mjs';
 import {fa} from '../domain/fa.mjs';
 import {cb,board} from './keyboard.mjs';
+import {bold,heading,label,sections} from './format.mjs';
 
 export const HOME='منوی اصلی';
 export const RESTART='شروع مجدد';
@@ -21,7 +22,7 @@ export const keyboard=board([cb('وضعیت امروز','today')],
   [cb('راهنما','ver'),cb('نسخهٔ ربات','version')]);
 const brand='بازوی ستاد سدره';
 export const handle='sedreh_setad_bot';
-export const title=brand+' | نسخهٔ '+VERSION;
+export const title=bold(brand)+' | نسخهٔ '+VERSION;
 export const nav=board([h()]);
 export const summaryNav=(action,hasCard)=>board(...(hasCard?[[cb('نمای تصویری','visual:'+action)]]:[]),
  ...(action==='leave'?[[cb('درخواست‌های مرخصی','pending-leave')]]:[]),navRow('summaries'));
@@ -30,21 +31,22 @@ export const todayMenu=board(
  [cb('آخرین تأییدهای تردد','recent'),cb('درخواست‌های مرخصی','pending-leave')],
  [cb('🔄 به‌روزرسانی الان','fresh')],navRow('home'));
 const guide=[
- 'راهنمای بازوی ستاد سدره',
- 'خروجی‌های فینتو: برای «تردد پرسنل» یا «کارکرد»، بازه را انتخاب کنید. ربات PDF و Excel اصلی را در یک ZIP می‌فرستد.',
- 'مرخصی: «مرخصی شرکت» یک Excel برای ماه انتخابی است. «ریز سالانهٔ مرخصی» یک Excel برای تمام سال و یک نفر از فهرست پرسنل است.',
- 'پروژه: بازه و نام پروژه را مشخص کنید و پرسنل را از فهرست انتخاب کنید. خروجی Excel برای همان پروژه و همان نفر است.',
- 'دریافت فایل: اگر خروجی همان انتخاب ذخیره شده باشد، زمان دریافت داده در پیام فایل می‌آید. با «دانلود تازه از فینتو» دوباره از فینتو می‌گیرد. برای کارهای طولانی شمارهٔ پیگیری می‌بینید.',
- 'تردد ناقص: هر روز ساعت ۹ تهران، گزارش از اول ماه شمسی تا دیروز به تفکیک نفر و تاریخ ارسال می‌شود.',
- 'گزارش‌ها: آخرین تأییدهای تردد و گزارش جداگانهٔ مرخصی را ببینید. ربات در ساعت ۱۰، ۱۴ و ۲۱ تهران بررسی می‌کند و مرخصی را خودکار تغییر نمی‌دهد. جزئیات مرخصی‌های معلق در «درخواست‌های مرخصی» دیده می‌شود.',
- 'درخواست به Muse: پیامتان را در همین گفت‌وگو بنویسید. برای برگشت به منوی اصلی، «شروع مجدد» پایین صفحه را بزنید یا /start را انتخاب کنید.',
+ heading('راهنمای بازوی ستاد سدره'),
+ '*خروجی‌های فینتو:* برای «تردد پرسنل» یا «کارکرد»، بازه را انتخاب کنید. ربات PDF و Excel اصلی را در یک ZIP می‌فرستد.',
+ '*مرخصی:* «مرخصی شرکت» یک Excel برای ماه انتخابی است. «ریز سالانهٔ مرخصی» یک Excel برای تمام سال و یک نفر از فهرست پرسنل است.',
+ '*پروژه:* بازه و نام پروژه را مشخص کنید و پرسنل را از فهرست انتخاب کنید. خروجی Excel برای همان پروژه و همان نفر است.',
+ '*دریافت فایل:* اگر خروجی همان انتخاب ذخیره شده باشد، زمان دریافت داده در پیام فایل می‌آید. با «دانلود تازه از فینتو» دوباره از فینتو می‌گیرد. برای کارهای طولانی شمارهٔ پیگیری می‌بینید.',
+ '*تردد ناقص:* هر روز ساعت ۹ تهران، گزارش از اول ماه شمسی تا دیروز به تفکیک نفر و تاریخ ارسال می‌شود.',
+ '*گزارش‌ها:* آخرین تأییدهای تردد و گزارش جداگانهٔ مرخصی را ببینید. ربات در ساعت ۱۰، ۱۴ و ۲۱ تهران بررسی می‌کند و مرخصی را خودکار تغییر نمی‌دهد. جزئیات مرخصی‌های معلق در «درخواست‌های مرخصی» دیده می‌شود.',
+ '*درخواست به Muse:* پیامتان را در همین گفت‌وگو بنویسید. برای برگشت به منوی اصلی، «شروع مجدد» پایین صفحه را بزنید یا /start را انتخاب کنید.',
 ].join('\n\n');
 const muses=board([cb('آزمون ارتباط با Muse','probe')],navRow('home'));
 const summaryMenu=board([cb('آخرین تأییدهای تردد','recent'),cb('آخرین گزارش مرخصی','leave')],
   [cb('درخواست‌های مرخصی','pending-leave')],[cb('🔄 به‌روزرسانی الان','fresh')],navRow('home'));
 export function rangeMenu(now=new Date()) {
   const m=dash(jalali(now)).slice(0,7);
-  return {text:'خروجی‌های فینتو ← تردد پرسنل ← انتخاب بازه\nفایل‌های ساعات کاری؛ برای دریافت فایل‌های اصلی PDF و Excel از فینتو، بازه را انتخاب کنید.',kb:board(
+  return {text:sections(heading('خروجی‌های فینتو ← تردد پرسنل ← انتخاب بازه'),
+    'فایل‌های ساعات کاری؛ برای دریافت فایل‌های اصلی PDF و Excel از فینتو، بازه را انتخاب کنید.'),kb:board(
     [cb('امروز','q:today'),cb('دیروز','q:yesterday')],
     [cb('۷ روز اخیر','q:week'),cb('این ماه تا امروز','q:month')],
     [cb('انتخاب شروع و پایان','c:S:'+m)],navRow('catalog'))};
@@ -96,13 +98,15 @@ function calendar(mode,ym,floor,today) {
  const clickYM=dest=>['c',mode,dest,...(floor?[floor]:[])].join(':');
  if(calendarBounds(previous,floor,today))shift.push(cb('ماه قبل',clickYM(previous)));
  if(calendarBounds(next,floor,today))shift.push(cb('ماه بعد',clickYM(next)));
- const prompt=(mode==='S'?'۱ از ۲ | روز شروع':'۲ از ۲ | روز پایان')+'\n'+monthNames[+m-1]+' '+fa(y)+(floor?'\nشروع: '+fa(slash(floor)):'');
+ const prompt=sections(heading((mode==='S'?'۱ از ۲ | روز شروع':'۲ از ۲ | روز پایان')+' — '+monthNames[+m-1]+' '+fa(y)),
+   floor?label('شروع',fa(slash(floor))):null);
  return {text:prompt,kb:board(...pack,...(shift.length?[shift]:[]),navRow('reports'))};
 }
 function datesConfirm(a,b,today) {
  if(!validDay(a,null,today)||!validDay(b,a,today))return null;
  const range=parseReportRange(slash(a)+' تا '+slash(b));
- return {range,text:'بازهٔ انتخابی: '+fa(range.from)+' تا '+fa(range.to)+'\nفایل‌های اصلی PDF و Excel ارسال می‌شوند. برای بازه‌های طولانی ممکن است چند فایل بگیرید.',
+ return {range,text:sections(label('بازهٔ انتخابی',fa(range.from)+' تا '+fa(range.to)),
+    'فایل‌های اصلی PDF و Excel ارسال می‌شوند. برای بازه‌های طولانی ممکن است چند فایل بگیرید.'),
    kb:board([cb('دریافت ZIP','zip:'+a+':'+b),cb('دانلود تازه از فینتو','refresh:'+a+':'+b)],
     [cb('تغییر بازه','reports')],navRow('catalog'))};
 }
@@ -113,8 +117,10 @@ export function selectMenu(data,now=new Date()) {
  if(a===undefined){
   if(action==='home'||action==='start')return {text:title,kb:keyboard}; // legacy inline start remains routable only
   if(action==='reports')return rangeMenu(now);
-  if(action==='summaries')return {text:'منوی اصلی ← گزارش‌ها\nآخرین گزارش ذخیره‌شده را ببینید یا داده‌ها را تازه کنید.',kb:summaryMenu};
-  if(action==='muse'||action==='dot')return {text:'منوی اصلی ← درخواست به Muse\nپیامتان را همین‌جا برای Muse بنویسید. درخواست‌ها هر دقیقه بررسی می‌شوند و پاسخ در همین گفت‌وگو می‌آید.',kb:muses};
+  if(action==='summaries')return {text:sections(heading('منوی اصلی ← گزارش‌ها'),
+    'آخرین گزارش ذخیره‌شده را ببینید یا داده‌ها را تازه کنید.'),kb:summaryMenu};
+  if(action==='muse'||action==='dot')return {text:sections(heading('منوی اصلی ← درخواست به Muse'),
+    'پیامتان را همین‌جا برای Muse بنویسید. درخواست‌ها هر دقیقه بررسی می‌شوند و پاسخ در همین گفت‌وگو می‌آید.'),kb:muses};
   if(action==='ver')return {text:guide,kb:help};
   if(action==='version')return {text:title,kb:board(navRow('ver'))};
   if(['today','recent','leave','probe','fresh'].includes(action))return {action};

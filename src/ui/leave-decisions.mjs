@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {ACTION_LABEL,decisionOutcome} from '../domain/leave-decisions.mjs';
 import {snapshotTime} from '../domain/report-range.mjs';
+import {escape,heading,label,sections} from './format.mjs';
 
 const SIZE=7;
 const VIEW_MS=10*60_000;
@@ -25,8 +26,8 @@ export function decodeLeaveCallback(data){
 }
 function reference(item){return num(item.id);}
 function exactLines(item){
- return 'پرسنل: '+item.person.name+'\nنوع: '+item.title+'\nاز: '+num(item.from)+'\nتا: '+num(item.to)+
-  '\nمدت: '+item.duration+'\nشناسهٔ درخواست: '+reference(item);
+ return [label('پرسنل',item.person.name),label('نوع',item.title),label('از',num(item.from)),
+  label('تا',num(item.to)),label('مدت',item.duration),label('شناسهٔ درخواست',reference(item))].join('\n');
 }
 const note=text=>({text,kb:keyboard(open,main)});
 
@@ -66,9 +67,9 @@ export class LeaveReviewView {
   buttons.push(refresh);
   if(this.store?.enabled===true)buttons.push(log);
   buttons.push(main);
-  const status='بازهٔ فینتو: '+num(v.range.from)+' تا '+num(v.range.to)+'\n'+snapshotTime(v.captured)+'\n';
-  return {text:'درخواست‌های مرخصیِ در انتظار\n'+status+(entries.length
-    ?'تعداد: '+num(v.items.length)+' | صفحهٔ '+num(n+1)+' از '+num(pages)+'\nبرای دیدن جزئیات، یک مورد را انتخاب کنید.'
+  const status=label('بازهٔ فینتو',num(v.range.from)+' تا '+num(v.range.to))+'\n'+snapshotTime(v.captured);
+  return {text:sections(heading('درخواست‌های مرخصیِ در انتظار'),status,entries.length
+    ?label('تعداد',num(v.items.length))+' | '+label('صفحه',num(n+1)+' از '+num(pages))+'\nبرای دیدن جزئیات، یک مورد را انتخاب کنید.'
     :'در نسخهٔ ثبت‌شدهٔ این بازه، درخواست معلقی نبود.'),kb:keyboard(...buttons)};
  }
  lookup(v,n){
@@ -91,7 +92,8 @@ export class LeaveReviewView {
   else if(!found.item.direct)suffix='\nمسیر تأیید این درخواست مستقیم نیست؛ در ربات تغییر نمی‌کند.';
   else if(this.store?.enabled!==true)suffix='\nفعلاً فقط نمایش جزئیات فعال است؛ تأیید یا رد به فینتو ارسال نمی‌شود.';
   else if(!found.canDecide)suffix='\nتصمیم قبلی نیاز به پیگیری دارد؛ دوباره ثبت نمی‌شود.';
-  return {text:'جزئیات مرخصی\n'+exactLines(found.item)+'\nوضعیت ثبت‌شده: در انتظار بررسی\n'+snapshotTime(found.snapshot.captured)+suffix,
+  return {text:sections(heading('جزئیات مرخصی'),exactLines(found.item),
+    label('وضعیت ثبت‌شده','در انتظار بررسی')+'\n'+snapshotTime(found.snapshot.captured)+suffix),
    kb:keyboard(...buttons)};
  }
  startConfirm(v,n,action){
@@ -103,8 +105,8 @@ export class LeaveReviewView {
   if(r?.status!=='issued')return note('امکان صدور تأیید نهایی نبود. هیچ درخواستی ثبت نشد.');
   this.confirm=r.token;
   const label=ACTION_LABEL[action];
-  return {text:'تأیید تصمیم: '+label+' همین مرخصی\n'+exactLines(r.item)+
-    '\nهیچ درخواست دیگری تغییر نمی‌کند. فقط اگر همین تصمیم را می‌خواهید، دکمهٔ «'+label+' نهایی» را بزنید.',
+  return {text:sections(heading('تأیید تصمیم: '+label+' همین مرخصی'),exactLines(r.item),
+    'هیچ درخواست دیگری تغییر نمی‌کند. فقط اگر همین تصمیم را می‌خواهید، دکمهٔ «'+label+' نهایی» را بزنید.'),
    kb:keyboard(row(label+' نهایی','v4:lc:'+r.token),row('انصراف','v4:lx:'+r.token))};
  }
  finish(token,id,cancel=false){
@@ -117,15 +119,16 @@ export class LeaveReviewView {
   let result;
   try{result=this.store.confirm(this.owner,token,id);}catch{}
   if(result?.status==='queued')
-   return {text:'درخواست '+ACTION_LABEL[result.action]+' مرخصی '+result.item.person.name+' ثبت شد؛ هنوز در فینتو انجام نشده است.'+
-     '\nشمارهٔ پیگیری: '+result.id,kb:keyboard(log,open,main)};
+   return {text:sections('درخواست '+ACTION_LABEL[result.action]+' مرخصی '+escape(result.item.person.name)+' ثبت شد؛ هنوز در فینتو انجام نشده است.',
+     'شمارهٔ پیگیری: '+result.id),kb:keyboard(log,open,main)};
   if(result?.status==='full')return note('صف تصمیم‌ها پر است. تصمیم ثبت نشد؛ بعداً درخواست را دوباره بررسی کنید.');
   return note('نسخهٔ درخواست تغییر کرده، منقضی شده یا قبلاً انتخاب شده است. تصمیم تازه‌ای ثبت نشد.');
  }
  history(){
   let rows;
   try{rows=this.store?.history(this.owner,6);}catch{}
-  return {text:'پیگیری تصمیم‌های مرخصی\n'+(rows?.length?rows.map(decisionOutcome).join('\n\n'):'تصمیمی برای پیگیری ثبت نشده است.'),
+  return {text:sections(heading('پیگیری تصمیم‌های مرخصی'),
+    rows?.length?rows.map(decisionOutcome).join('\n\n'):'تصمیمی برای پیگیری ثبت نشده است.'),
    kb:keyboard(open,main)};
  }
 }

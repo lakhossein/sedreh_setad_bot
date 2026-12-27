@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {stamp} from '../domain/report-range.mjs';
 import {personIdentity} from '../domain/report-catalog.mjs';
 import {fa} from '../domain/fa.mjs';
+import {heading,label,sections} from './format.mjs';
 
 const PAGE=8;
 const TEN_MINUTES=10*60_000;
@@ -72,8 +73,8 @@ export class PersonnelPicker {
   if(page+1<pages)rows.push(line('صفحهٔ بعد',s.token,mode,page+1));
   if(s.people.some(p=>p.active!==active))rows.push(line(active?'پرسنل غیرفعال':'پرسنل فعال',s.token,active?'i':'a',0));
   rows.push([back]);
-  const text=(active?'پرسنل فعال':'پرسنل غیرفعال')+' | '+fa(page+1)+' از '+fa(pages)+'\n'+
-   'نام را از فهرست انتخاب کنید.\nآخرین دریافت فهرست: '+stamp(s.captured);
+  const text=sections(heading((active?'پرسنل فعال':'پرسنل غیرفعال')+' | '+fa(page+1)+' از '+fa(pages)),
+   'نام را از فهرست انتخاب کنید.\n'+label('آخرین دریافت فهرست',stamp(s.captured)));
   return {text,kb:{inline_keyboard:rows}};
  }
  current(picked){

@@ -4,6 +4,7 @@ import {Bale} from '../../adapters/bale/client.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
 import {lockState} from '../../runtime/state-guard.mjs';
 import {resolveTokens} from '../../runtime/credentials.mjs';
+import {heading} from '../../domain/format.mjs';
 
 export async function run({env=process.env,args=process.argv.slice(2),io=console,
   read=()=>readFileSync(0,'utf8'),baleFor=token=>new Bale(token)}={}) {
@@ -17,7 +18,7 @@ export async function run({env=process.env,args=process.argv.slice(2),io=console
     const [cmd,id]=args;
     if(cmd==='claim'){
       const message=queue.claim();
-      if(message)try{await baleFor(env.BALE_TOKEN).send(message.owner,'درخواست '+message.id+' از صف برداشته شد و Muse در حال بررسی آن است.');}catch{}
+      if(message)try{await baleFor(env.BALE_TOKEN).send(message.owner,heading('درخواست '+message.id+' از صف برداشته شد')+'\n\nClaude در حال بررسی آن است.');}catch{}
       io.log(JSON.stringify(message));
     }else if(cmd==='reply'){
       const result=await queue.reply(id,read(),baleFor(env.BALE_TOKEN));

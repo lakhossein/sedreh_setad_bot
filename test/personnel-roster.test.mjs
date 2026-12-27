@@ -130,7 +130,7 @@ test('Real bot entry-point keeps the roster private and uses stable paginated op
    assert.ok(!choice.callback_data.includes(old.id)&&!choice.callback_data.includes(old.personnel_code));
    await dispatchBatch([{update_id:7,callback_query:callback(choice.callback_data)}],runtime);
    const result=sent.at(-1);
-   assert.match(result.body,/پرسنل: نام نمونه/);
+   assert.match(result.body,/\*پرسنل:\* نام نمونه/);
    const submit=button(result.kb,'ثبت درخواست').callback_data;
    await dispatchBatch([{update_id:8,callback_query:callback(submit,98,98)}],runtime);
    assert.equal(states.claim(),null);

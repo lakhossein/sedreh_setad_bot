@@ -4,7 +4,7 @@ import {Finto} from '../../adapters/finto/client.mjs';
 import {jalali,minutes} from '../../domain/attendance.mjs';
 import {resolveTokens} from '../../runtime/credentials.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
-import {fa,faDate,jalaliMonth,loadMapping,sendManagers} from './ops-common.mjs';
+import {escape,fa,faDate,heading,jalaliMonth,loadMapping,sections,sendManagers} from './ops-common.mjs';
 export async function main(args=process.argv.slice(2)){
   const env=await resolveTokens(process.env);
   const map=loadMapping(env);
@@ -17,12 +17,12 @@ export async function main(args=process.argv.slice(2)){
     const dates=(byId.get(member.finto_person_id)??[])
       .filter(row=>(minutes(row.vacation_time)??0)+(minutes(row.sick_leave_time)??0)>0)
       .map(row=>jalali(new Date(row.date+'T12:00:00Z'))).sort();
-    if(dates.length)lines.push(`• ${member.name}: ${dates.map(faDate).join('، ')}`);
+    if(dates.length)lines.push(`• *${escape(member.name)}:* ${dates.map(faDate).join('، ')}`);
   }
   console.log(JSON.stringify({range,people:lines.length,dry:args.includes('--dry')}));
   if(args.includes('--dry'))return 0;
-  const text=`تقویم مرخصی تیم — ${fa(range.year)}/${fa(String(range.month).padStart(2,'0'))}\n`+
-    (lines.length?lines.join('\n'):'مرخصی ثبت‌شده‌ای در این ماه نیست.');
+  const text=sections(heading(`تقویم مرخصی تیم — ${fa(range.year)}/${fa(String(range.month).padStart(2,'0'))}`),
+    lines.length?lines.join('\n'):'مرخصی ثبت‌شده‌ای در این ماه نیست.');
   await sendManagers(env,text);
   return 0;
 }

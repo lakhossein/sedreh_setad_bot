@@ -1,6 +1,7 @@
 // Private on-machine relay. This module does not call an LLM or expose a network endpoint.
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, renameSync, unlinkSync, statSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {heading} from '../../domain/format.mjs';
 const ID=/^[1-9]\d{0,15}$/;
 const CHANNEL=/^[1-9]\d{1,19}$/;
 const short=/^.{1,3000}$/su;
@@ -68,7 +69,7 @@ export class Relay {
   writeFileSync(this.file('closed',id),JSON.stringify({id:String(id),status:'sending',when:this.now()}),{flag:'wx',mode:0o600,flush:true});
   unlinkSync(this.file('claimed',id));
   try{
-   const result=await client.send(job.owner,'پاسخ به درخواست '+id+'\n\n'+answer.trim());
+   const result=await client.send(job.owner,heading('پاسخ به درخواست '+id)+'\n\n'+answer.trim());
    if(!Number.isSafeInteger(result?.message_id))throw new Error('not-confirmed');
    this.close(id,'sent');
    return 'sent';

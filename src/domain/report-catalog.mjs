@@ -1,5 +1,6 @@
 import { periodDays } from './attendance.mjs';
 import { validRange,validReportRange } from './report-range.mjs';
+import {heading,label} from './format.mjs';
 
 const base='https://attendance.finto.ir';
 const defs={
@@ -59,9 +60,9 @@ export function selectReport(spec){
 export const reportKey=spec=>JSON.stringify(selectReport(spec));
 export function titleForReport(spec){
  const x=selectReport(spec),def=reports[x.kind];
- const part=x.range?'بازه: '+x.range.from+' تا '+x.range.to:x.month?'ماه: '+readableMonth(x.month):'تمام سال '+x.year;
- const scope=def.scopes.map(k=>'\n'+(k==='person'?'پرسنل: ':'پروژه: ')+x.scope[k].name).join('');
- return def.title+' | خروجی اصلی فینتو\n'+part+scope;
+ const part=x.range?label('بازه',x.range.from+' تا '+x.range.to):x.month?label('ماه',readableMonth(x.month)):label('تمام سال',x.year);
+ const scope=def.scopes.map(k=>'\n'+label(k==='person'?'پرسنل':'پروژه',x.scope[k].name)).join('');
+ return heading(def.title+' | خروجی اصلی فینتو')+'\n'+part+scope;
 }
 export function documentForReport(spec){
  const x=selectReport(spec),def=reports[x.kind];

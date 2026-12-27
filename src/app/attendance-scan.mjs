@@ -1,3 +1,4 @@
+import {heading,label,sections} from '../domain/format.mjs';
 import {shortWindow,workTypes,classify} from '../domain/attendance.mjs';
 
 export function makeAttendanceScan({bale,finto,owner,approver,remember,attempted,configured,lookback=31,max=20}) {
@@ -51,6 +52,7 @@ export function makeAttendanceScan({bale,finto,owner,approver,remember,attempted
           unknown++;status='\nنتیجهٔ یک مورد نیاز به بررسی دستی دارد. ربات آن را تکرار نمی‌کند و این نوبت را متوقف کرده است.';break;
         }
       }
-      await bale.send(owner,`خلاصهٔ فینتو | ${range.from} تا ${range.to}\nدر فهرست: ${scan.total} | واجد شرایط: ${scan.candidates.length}\nتأیید قطعی: ${approved} | نیازمند بررسی یا تغییر نکرده: ${scan.skipped+knownSkipped+unknown}${status}\nمرخصی‌ها تغییر نکردند.`);
+      await bale.send(owner,sections(heading(`خلاصهٔ فینتو | ${range.from} تا ${range.to}`),
+        `${label('در فهرست',scan.total)} | ${label('واجد شرایط',scan.candidates.length)}\n${label('تأیید قطعی',approved)} | ${label('نیازمند بررسی یا تغییر نکرده',scan.skipped+knownSkipped+unknown)}${status}\nمرخصی‌ها تغییر نکردند.`));
   };
 }

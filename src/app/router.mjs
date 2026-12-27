@@ -10,8 +10,9 @@ import {makeReportRequests} from './report-requests.mjs';
 import {readyCode,readyMenu,latestOriginal,incompleteView} from './ready-reports.mjs';
 import {PersonnelPicker,parsePersonnelCallback} from '../ui/personnel-picker.mjs';
 import {LeaveReviewView,decodeLeaveCallback} from '../ui/leave-decisions.mjs';
+import {heading,label,sections} from '../domain/format.mjs';
 export { keyboard };
-const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵';
+const rangeHint='بازهٔ شمسی را وارد کنید. نمونه: *۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۵*';
 const rangeError='بازه نامعتبر است. تاریخ‌ها باید شمسی و به ترتیب، حداکثر تا امروز باشند.';
 
 export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approver,remember,attempted,configured,relay,latest,cache,visual,background,responseCache,projectReports=true,lookback=31,max=20,now=()=>Date.now()}) {
@@ -28,7 +29,7 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
     scopeConfirm={spec,token,person,update:step.update,until:now()+10*60_000};
     return confirmScope(spec,token);
   }
-  const span=range=>range?'\nبازه: '+range.from+' تا '+range.to:'';
+  const span=range=>range?'\n'+label('بازه',range.from+' تا '+range.to):'';
   const {reportRange,reportFromCatalog}=makeReportRequests({owner,bale,originals,processAcknowledged,span});
   async function showMenu(query,v){
     const message=query.message;
@@ -52,7 +53,8 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
     }
     async function receipt(queued){
       try {
-        await bale.send(owner,'درخواست شما ثبت شد و '+(queued?'در صف پردازش است.':'در حال پردازش است.')+'\nشمارهٔ پیگیری: '+updateId+span(range),nav);
+        await bale.send(owner,sections(heading('درخواست شما ثبت شد و '+(queued?'در صف پردازش است.':'در حال پردازش است.')),
+          'شمارهٔ پیگیری: '+updateId+span(range)),nav);
       }catch{/* never retry an ambiguous receipt */}
     }
     async function processing(){
@@ -83,8 +85,10 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
   function summaries(result){
     const x=result?.value,s=x?.status;
     if(!s)return 'به‌روزرسانی دیگری در جریان است. دادهٔ ذخیره‌شده در دسترس می‌ماند.';
-    const m=(name,val,result)=>name+': '+(val?stamp(val):'هیچ دادهٔ تأییدشده‌ای نیست')+(result==='stale'?' (تازه‌سازی ناموفق؛ نسخهٔ قبلی)':'');
-    return 'وضعیت داده‌های ذخیره‌شده\n'+m('کارکرد',s.hours,x.hours)+'\n'+m('مرخصی',s.leave,x.leave)+'\n'+m('آخرین تأییدهای تردد',s.approval)+(Object.hasOwn(s,'roster')?'\n'+m('فهرست پرسنل',s.roster,x.roster):'');
+    const m=(name,val,result)=>label(name,(val?stamp(val):'هیچ دادهٔ تأییدشده‌ای نیست')+(result==='stale'?' (تازه‌سازی ناموفق؛ نسخهٔ قبلی)':''));
+    return sections(heading('وضعیت داده‌های ذخیره‌شده'),
+      [m('کارکرد',s.hours,x.hours),m('مرخصی',s.leave,x.leave),m('آخرین تأییدهای تردد',s.approval),
+       ...(Object.hasOwn(s,'roster')?[m('فهرست پرسنل',s.roster,x.roster)]:[])].join('\n'));
   }
   async function handleLeave(query,updateId,tap){
     picker.clear();pendingUntil=0;pendingScope=null;scopeConfirm=null;
@@ -210,7 +214,7 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
         await processAcknowledged(updateId,'visual',null,async()=>{
           const card=await visual.get(v.kind);
           if(!card){await bale.send(owner,'نمای تصویری پیدا نشد.',nav);return;}
-          await bale.photo(owner,card.bytes,'نمای تصویری گزارش | '+card.data.as_of);
+          await bale.photo(owner,card.bytes,heading('نمای تصویری گزارش')+' | '+card.data.as_of);
         });
       }else if(v.action==='probe'){
         if(!relay){await bale.send(owner,'مسیر Muse هنوز فعال نیست.',nav);return;}
@@ -219,12 +223,12 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
         if(result==='full')await bale.send(owner,'صف Muse پر است. آزمون ثبت نشد.',nav);
       }else if(v.action==='today'){
         const leave=cache?.leave?.(), incomplete=cache?.incomplete?.(), approval=cache?.approval?.();
-        const line=(label,value,captured)=>label+': '+(value===null?'داده‌ای نیست':fa(value))+
-          (captured?' (ثبت '+stamp(captured)+')':'');
-        await showMenu(query,{text:'منوی اصلی ← وضعیت امروز\n'+
-          line('مرخصی معلق',leave?.data?.count??null,leave?.captured)+'\n'+
-          line('تردد ناقص این ماه (نفر)',incomplete?.data?.people?.length??null,incomplete?.captured)+'\n'+
-          'آخرین تأییدهای تردد: '+(approval?'ثبت '+stamp(approval.captured):'داده‌ای نیست'),
+        const line=(name,value,captured)=>label(name,(value===null?'داده‌ای نیست':fa(value))+
+          (captured?' (ثبت '+stamp(captured)+')':''));
+        await showMenu(query,{text:sections(heading('منوی اصلی ← وضعیت امروز'),
+          [line('مرخصی معلق',leave?.data?.count??null,leave?.captured),
+           line('تردد ناقص این ماه (نفر)',incomplete?.data?.people?.length??null,incomplete?.captured),
+           label('آخرین تأییدهای تردد',approval?'ثبت '+stamp(approval.captured):'داده‌ای نیست')].join('\n')),
           kb:todayMenu});
       }else if(v.action==='recent'||v.action==='leave'){
         const get=()=>{
@@ -252,7 +256,7 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
         leaveView.clear();pendingScope=null;scopeConfirm=null;picker.clear();
         pendingUntil=now()+10*60_000;
         const m=rangeMenu(new Date(now()));
-        await bale.send(owner,m.text+'\n'+rangeHint,m.kb);
+        await bale.send(owner,sections(m.text,rangeHint),m.kb);
       } else if(pendingScope?.until>=now()){
         const step=pendingScope, scope=step.scopes.find(key=>!step.choices[key]);
         let name;

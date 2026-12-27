@@ -4,7 +4,7 @@ import {repoRoot} from '../runtime/locations.mjs';
 import {isEntryPoint} from '../runtime/entrypoint.mjs';
 import {VERSION} from '../domain/attendance.mjs';
 
-export const startInstruction='برای استفاده از تمام قابلیت‌ها، /start رو کلیک کنید.';
+export const startInstruction='برای استفاده از قابلیت‌های جدید، /start رو بزنید.';
 
 // This intentionally checks local release artifacts only; no publishing or service credentials.
 export function checkReleaseFiles({version=VERSION,read=file=>readFileSync(resolve(repoRoot,file),'utf8')}={}) {

@@ -1,3 +1,4 @@
+import {escape} from './format.mjs';
 import {createHash} from 'node:crypto';
 import {jalali,normalize,periodDays,TZ} from './attendance.mjs';
 import {duration} from './leave.mjs';
@@ -142,6 +143,6 @@ const outcomeLabel=Object.freeze({
  uncertain:'نتیجه قطعی نیست؛ خودکار تکرار نمی‌شود',
 });
 export function decisionOutcome(job){
- return 'پیگیری '+job.id+' | '+ACTION_LABEL[job.action]+' '+job.item.title+'، '+job.item.person.name+'\n'+
+ return '*پیگیری '+job.id+'* | '+ACTION_LABEL[job.action]+' '+escape(job.item.title)+'، '+escape(job.item.person.name)+'\n'+
   outcomeLabel[job.status];
 }

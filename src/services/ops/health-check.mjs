@@ -6,7 +6,7 @@ import {Finto} from '../../adapters/finto/client.mjs';
 import {Bale} from '../../adapters/bale/client.mjs';
 import {resolveTokens} from '../../runtime/credentials.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
-import {sendManagers} from './ops-common.mjs';
+import {heading,sendManagers} from './ops-common.mjs';
 export async function main(){
   process.umask(0o077);
   const env=await resolveTokens(process.env);
@@ -24,8 +24,8 @@ export async function main(){
   if(prev&&prev.ok!==ok){
     const names={bot:'ربات بله',finto:'فینتو',bale:'API بله'};
     const bad=Object.entries(checks).filter(([,v])=>!v).map(([k])=>names[k]);
-    await sendManagers(env,ok?'✅ سامانهٔ ستاد سدره دوباره سالم است.':
-      `⚠️ هشدار سلامت ستاد سدره: ${bad.join('، ')} در دسترس نیست.`);
+    await sendManagers(env,ok?'✅ '+heading('سامانهٔ ستاد سدره دوباره سالم است.'):
+      '⚠️ '+heading('هشدار سلامت ستاد سدره:')+' '+bad.join('، ')+' در دسترس نیست.');
   }
   writeFileSync(statePath,JSON.stringify({ok,checks,at:new Date().toISOString()}),{mode:0o600});
   return ok?0:1;

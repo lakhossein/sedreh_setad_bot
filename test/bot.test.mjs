@@ -85,7 +85,7 @@ test('Preview does not mutate and sends counts only',async()=>{
  await app.scan(dt);
  assert.deepEqual(saved,[]);
  assert.match(sent[0].body,/حالت آزمایشی/);
- assert.match(sent[0].body,/واجد شرایط: 1/);
+ assert.match(sent[0].body,/\*واجد شرایط:\* 1/);
  assert.doesNotMatch(sent[0].body,/101|aabb/);
 });
 test('Approval only after repeat check and never for leave; cannot repeat same request',async()=>{
@@ -93,8 +93,8 @@ test('Approval only after repeat check and never for leave; cannot repeat same r
  const {app,sent}=fixture({approver:async r=>{hits.push(r.id);return true;}});
  await app.scan(dt); await app.scan(dt);
  assert.deepEqual(hits,['aabb']);
- assert.match(sent[0].body,/تأیید قطعی: 1/);
- assert.match(sent[1].body,/تأیید قطعی: 0/);
+ assert.match(sent[0].body,/\*تأیید قطعی:\* 1/);
+ assert.match(sent[1].body,/\*تأیید قطعی:\* 0/);
 });
 test('Ambiguous browser outcome is never retried',async()=>{
  let actions=0;

@@ -97,9 +97,9 @@ test('Actual production entrypoint drafts a private paged list and details, with
    await dispatch('v4:pending-leave',102);
    assert.match(sent.at(-1).text,/هنوز فهرست تأییدشده‌ای/);
    await dispatch('v4:leave-reload',103);
-   for(let i=0;i<100&&!sent.some(e=>e.text.includes('تعداد: ۹'));i++)await new Promise(r=>setTimeout(r,2));
+   for(let i=0;i<100&&!sent.some(e=>e.text.includes('*تعداد:* ۹'));i++)await new Promise(r=>setTimeout(r,2));
    const list=sent.at(-1);
-   assert.match(list.text,/تعداد: ۹/);
+   assert.match(list.text,/\*تعداد:\* ۹/);
    assert.equal(list.kb.inline_keyboard.flat().filter(b=>b.callback_data.includes(':d:')).length,7);
    await dispatch(choose(list,'صفحهٔ بعد'),104);
    const tail=sent.at(-1);
