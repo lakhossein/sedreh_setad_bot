@@ -27,8 +27,8 @@ test('Only fresh, directly authored private owner messages relay; reports still 
  await app.message({...fixture,text:'گزارش ساعات کاری'},11);
  assert.equal(queue.claim(),null);
  await app.message({...fixture,text:'/cancel'},12);
- await app.message({...fixture,text:'/dot درخواست نمونه'},13);
- assert.match(messages.at(-1).text,/در صف پردازش Dot است/);
+ await app.message({...fixture,text:'/muse درخواست نمونه'},13);
+ assert.match(messages.at(-1).text,/در صف پردازش Muse است/);
  const msg=queue.claim();
  assert.equal(msg.id,'13');
  assert.equal(msg.owner,'99');
@@ -65,4 +65,17 @@ test('Expired jobs are skipped, not executed',t=>{
  queue.enqueue('5','قدیمی');
  now+=25*60*60_000;
  assert.equal(queue.claim(),null);
+});
+test('Second manager request is claimed and answered to that manager',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'finto-relay-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const clock=()=>1700000000000;
+ const second=new Relay(dir,'100',clock,['99','100']);
+ assert.equal(second.enqueue('21','درخواست مدیر دوم'),'queued');
+ const processor=new Relay(dir,'99',clock,['99','100']);
+ const job=processor.claim();
+ assert.equal(job.owner,'100');
+ const sent=[];
+ assert.equal(await processor.reply('21','پاسخ',{send:async(owner,text)=>{sent.push(owner);return {message_id:3};}}),'sent');
+ assert.deepEqual(sent,['100']);
 });

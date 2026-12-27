@@ -5,9 +5,9 @@ from pathlib import Path
 
 from render import C, I, P, S, bind, pango, pc, unref
 
-_FONT_DIR = Path(__file__).resolve().parents[3] / 'fonts' / 'vazirmatn'
-REPORT_FONT = b'Vazirmatn'
-REPORT_FONT_BOLD = b'Vazirmatn Bold'
+_FONT_DIR = Path(__file__).resolve().parents[3] / 'fonts' / 'parastoo'
+REPORT_FONT = b'Parastoo Print'
+REPORT_FONT_BOLD = b'Parastoo Print Bold'
 _CAIRO_FONT_TYPE_FT = 1
 _PANGO_DIRECTION_RTL = 1
 
@@ -40,7 +40,7 @@ def new_report_context(cr):
     font_map = None
     try:
         for style in ('Regular', 'Bold'):
-            filename = os.fsencode(_FONT_DIR / f'Vazirmatn-{style}.ttf')
+            filename = os.fsencode(_FONT_DIR / ('Parastoo-Print.ttf' if style=='Regular' else 'Parastoo-Print-Bold.ttf'))
             if not _config_add(config, filename):
                 raise RuntimeError('Could not load bundled report font.')
         if not _config_build(config):

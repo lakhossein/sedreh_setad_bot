@@ -37,7 +37,7 @@ const fakeZip=Buffer.alloc(96,7);fakeZip.write('504b0304',0,'hex');
 const fullKeyboard=(k)=>k.inline_keyboard.every(row=>row.length===1&&row[0].text.length<=26);
 test('All labeled menu controls are full width; only short numeric calendar days use a grid',()=>{
  assert.ok(fullKeyboard(keyboard));
- for(const key of ['v4:summaries','v4:dot','v4:ver','v4:reports','v4:q:week'])
+ for(const key of ['v4:summaries','v4:muse','v4:ver','v4:reports','v4:q:week'])
   assert.ok(fullKeyboard(selectMenu(key,now).kb),key);
  for(const key of ['v4:catalog','v4:cat:p','v4:cat:vr','v4:cat:vd','v4:cat:pj','v4:cm:vr:1405:9','v4:cm:vd:1405'])
   assert.ok(fullKeyboard(selectCatalogMenu(key,now).kb),key);
@@ -146,7 +146,7 @@ test('Project uses its exact name plus a roster-button selection before confirma
  assert.equal(keyboard.inline_keyboard.find(row=>row[0].callback_data==='v4:ver')[0].text,'راهنما');
  await app.callback(qr('v4:ver'),1);
  const guidance=events.at(-1);
- for(const phrase of ['خروجی‌های فینتو','تمام سال','نام پروژه','دانلود تازه','درخواست به Dot','تردد ناقص','ساعت ۹ تهران','/start'])assert.ok(guidance.text.includes(phrase));
+ for(const phrase of ['خروجی‌های فینتو','تمام سال','نام پروژه','دانلود تازه','درخواست به Muse','تردد ناقص','ساعت ۹ تهران','/start'])assert.ok(guidance.text.includes(phrase));
  await app.callback(qr('v4:cr:pj:zip:1405-09-01:1405-09-15'),10);
  assert.match(events.at(-1).text,/نام پروژه/);
  await app.message(msg(project.scope.project.name),11);

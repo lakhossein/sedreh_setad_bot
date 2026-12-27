@@ -314,7 +314,7 @@ export function runReset({env=process.env,args=process.argv.slice(2),io=console}
       else if(args[0]==='--restore-history'){mode='restore-history';id=args[1];}
       else throw new Error('invalid-options');
     }else throw new Error('invalid-options');
-    const outcome=resetRequests({state:env.STATE_DIR,mode,plan,id,writersStopped,relayRequired:env.DOT_BRIDGE==='queue'});
+    const outcome=resetRequests({state:env.STATE_DIR,mode,plan,id,writersStopped,relayRequired:env.MUSE_BRIDGE==='queue'||env.DOT_BRIDGE==='queue'});
     io.log(JSON.stringify(outcome));
     return outcome.ready===false?2:0;
   }catch(e){

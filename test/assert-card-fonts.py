@@ -20,8 +20,8 @@ glib = C.CDLL('libglib-2.0.so.0')
 bytes_data = bind(glib, 'g_bytes_get_data', P, P, C.POINTER(C.c_size_t))
 bytes_release = bind(glib, 'g_bytes_unref', None, P)
 checksums = {
-    'regular': 'b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56',
-    'bold': 'f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723',
+    'regular': '6c2e18f9ca8e085ffc43068f3a38136867d0c623117b021ed5055295c3e3c4ea',
+    'bold': '7efbde52c1cc3b7a6b27dd2902f53c1ffca422d2be7c7545354804a65e3b4d8c',
 }
 observed = []
 
@@ -39,10 +39,10 @@ def inspect_and_draw(cr, layout):
     line, = output['lines']
     assert line['direction'] == 'rtl', doc['text']
     assert line['runs'], doc['text']
-    weight = 'bold' if doc['font'].startswith('Vazirmatn Bold ') else 'regular'
+    weight = 'bold' if doc['font'].startswith('Parastoo Print Bold ') else 'regular'
     levels = set()
     for run in line['runs']:
-        assert run['font']['description'].startswith('Vazirmatn '), doc['text']
+        assert run['font']['description'].startswith('Parastoo Print'), doc['text']
         assert run['font']['checksum'] == checksums[weight], doc['text']
         levels.add(run['bidi-level'])
     observed.append((doc['text'], weight, levels))

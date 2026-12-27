@@ -56,7 +56,7 @@ test('Range navigation only edits the same message; every authorized tap gets a 
  await tap('v4:leave',15);
  assert.equal(sent.at(-1)[1],'مرخصی: ۰');
  await tap('v4:probe',16);
- assert.match(sent.at(-1)[1],/ثبت شد و در صف پردازش Dot/);
+ assert.match(sent.at(-1)[1],/ثبت شد و در صف پردازش Muse/);
  await tap('v4:bogus',17);
  assert.equal(handled.length,6);
  assert.equal(handled[0][1],'در حال پردازش…');
@@ -80,11 +80,11 @@ test('Persistent bottom keyboard reset clears text-range state just like /start'
  assert.equal(reads.length,0);
 });
 
-test('Main menu has four entries; report actions and Dot test remain one submenu away',()=>{
+test('Main menu has four entries; report actions and Muse test remain one submenu away',()=>{
  const data=kb=>kb.inline_keyboard.flat().map(b=>b.callback_data);
- assert.deepEqual(data(keyboard),['v4:catalog','v4:summaries','v4:dot','v4:ver']);
+ assert.deepEqual(data(keyboard),['v4:catalog','v4:summaries','v4:muse','v4:ver']);
  assert.deepEqual(data(selectMenu('v4:summaries',now).kb),['v4:recent','v4:leave','v4:pending-leave','v4:fresh','v4:home']);
- assert.deepEqual(data(selectMenu('v4:dot',now).kb),['v4:probe','v4:home']);
+ assert.deepEqual(data(selectMenu('v4:muse',now).kb),['v4:probe','v4:home']);
  assert.deepEqual(selectMenu('v4:start',now).kb,keyboard, 'old inline callbacks remain routable');
  for(const action of ['recent','leave','fresh','probe'])assert.deepEqual(selectMenu('v4:'+action,now),{action});
  for(const kind of ['leave','recent'])assert.deepEqual(selectMenu('v4:visual:'+kind,now),{action:'visual',kind});

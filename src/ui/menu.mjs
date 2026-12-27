@@ -16,7 +16,7 @@ const DATE=/^1[34]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const h=()=>cb('منوی اصلی','home');
 const back=()=>cb('بازگشت به بازه‌ها','reports');
 export const keyboard=board([cb('خروجی‌های فینتو','catalog')],
-  [cb('گزارش‌ها','summaries')],[cb('درخواست به Dot','dot')],
+  [cb('گزارش‌ها','summaries')],[cb('درخواست به Muse','muse')],
   [cb('راهنما','ver')]);
 export const brand='بازوی ستاد سدره';
 export const handle='sedreh_setad_bot';
@@ -33,9 +33,9 @@ const guide=[
  'دریافت فایل: اگر خروجی همان انتخاب ذخیره شده باشد، زمان دریافت داده در پیام فایل می‌آید. با «دانلود تازه از فینتو» دوباره از فینتو می‌گیرد. برای کارهای طولانی شمارهٔ پیگیری می‌بینید.',
  'تردد ناقص: هر روز ساعت ۹ تهران، گزارش از اول ماه شمسی تا دیروز به تفکیک نفر و تاریخ ارسال می‌شود.',
  'گزارش‌ها: آخرین تأییدهای تردد و گزارش جداگانهٔ مرخصی را ببینید. ربات در ساعت ۱۰، ۱۴ و ۲۱ تهران بررسی می‌کند و مرخصی را خودکار تغییر نمی‌دهد. جزئیات مرخصی‌های معلق در «درخواست‌های مرخصی» دیده می‌شود.',
- 'درخواست به Dot: پیامتان را در همین گفت‌وگو بنویسید. برای برگشت به منوی اصلی، «شروع مجدد» پایین صفحه را بزنید یا /start را انتخاب کنید.',
+ 'درخواست به Muse: پیامتان را در همین گفت‌وگو بنویسید. برای برگشت به منوی اصلی، «شروع مجدد» پایین صفحه را بزنید یا /start را انتخاب کنید.',
 ].join('\n\n');
-const dots=board([cb('آزمون ارتباط با Dot','probe')],[h()]);
+const muses=board([cb('آزمون ارتباط با Muse','probe')],[h()]);
 const summaryMenu=board([cb('آخرین تأییدهای تردد','recent')],[cb('آخرین گزارش مرخصی','leave')],
   [cb('درخواست‌های مرخصی','pending-leave')],[cb('🔄 به‌روزرسانی الان','fresh')],[h()]);
 export function rangeMenu(now=new Date()) {
@@ -109,7 +109,7 @@ export function selectMenu(data,now=new Date()) {
   if(action==='home'||action==='start')return {text:title,kb:keyboard}; // legacy inline start remains routable only
   if(action==='reports')return rangeMenu(now);
   if(action==='summaries')return {text:'گزارش‌ها\nآخرین گزارش ذخیره‌شده را ببینید یا داده‌ها را تازه کنید.',kb:summaryMenu};
-  if(action==='dot')return {text:'پیامتان را همین‌جا برای Dot بنویسید. پیام‌ها هر ۳۰ دقیقه بررسی می‌شوند.',kb:dots};
+  if(action==='muse'||action==='dot')return {text:'پیامتان را همین‌جا برای Muse بنویسید. درخواست‌ها هر دقیقه بررسی می‌شوند و پاسخ در همین گفت‌وگو می‌آید.',kb:muses};
   if(action==='ver')return {text:guide,kb:help};
   if(action==='version')return {text:title,kb:board([cb('بازگشت به راهنما','ver')],[h()])};
   if(['recent','leave','probe','fresh'].includes(action))return {action};

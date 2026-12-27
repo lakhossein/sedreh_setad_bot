@@ -212,10 +212,10 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
           await bale.photo(owner,card.bytes,'نمای تصویری گزارش | '+card.data.as_of);
         });
       }else if(v.action==='probe'){
-        if(!relay){await bale.send(owner,'مسیر Dot هنوز فعال نیست.',nav);return;}
+        if(!relay){await bale.send(owner,'مسیر Muse هنوز فعال نیست.',nav);return;}
         const result=relay.enqueue(updateId,'وضعیت نسخه');
-        if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' ثبت شد و در صف پردازش Dot است. پاسخ در همین ربات می‌آید.',nav);
-        if(result==='full')await bale.send(owner,'صف Dot پر است. آزمون ثبت نشد.',nav);
+        if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' ثبت شد و در صف پردازش Muse است. پاسخ در همین ربات می‌آید.',nav);
+        if(result==='full')await bale.send(owner,'صف Muse پر است. آزمون ثبت نشد.',nav);
       }else if(v.action==='recent'||v.action==='leave'){
         const get=()=>{
           const result=latest?.(v.action);
@@ -265,12 +265,12 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
       } else if(relay && text && !message.forward_origin && !message.forward_from && !message.forward_from_chat &&
         !message.forward_sender_name && !message.forward_date && !message.is_automatic_forward && !message.via_bot &&
         Number.isSafeInteger(message.date) && now()-message.date*1000>=-60_000 && now()-message.date*1000<=24*60*60_000) {
-        const request=text.replace(/^\/dot(?:\s+|$)/u,'').trim();
-        if(!request){await bale.send(owner,'بعد از /dot درخواستت را بنویس.');return;}
+        const request=text.replace(/^\/(?:muse|dot)(?:\s+|$)/u,'').trim();
+        if(!request){await bale.send(owner,'بعد از /muse درخواستت را بنویس.');return;}
         const status=relay.enqueue(updateId,request);
-        if(status==='queued')await bale.send(owner,'درخواست '+updateId+' ثبت شد و در صف پردازش Dot است. پس از شروع، در همین گفت‌وگو اطلاع می‌دهم.');
+        if(status==='queued')await bale.send(owner,'درخواست '+updateId+' ثبت شد و در صف پردازش Muse است. پس از شروع، در همین گفت‌وگو اطلاع می‌دهم.');
         else if(status==='too-long')await bale.send(owner,'درخواست طولانی است. حداکثر ۳۰۰۰ نویسه بفرستید.');
-        else if(status==='full')await bale.send(owner,'صف Dot پر است. این درخواست ثبت نشد.');
+        else if(status==='full')await bale.send(owner,'صف Muse پر است. این درخواست ثبت نشد.');
       }
     },
     scan:makeAttendanceScan({bale,finto,owner,approver,remember,attempted,configured,lookback,max}),

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { stamp } from '../../domain/report-range.mjs';
 const signature=Buffer.from('89504e470d0a1a0a','hex');
 // Font/layout changes need a new key even when the captured data did not change.
-const rendererRevision='vazirmatn-1\0';
+const rendererRevision='parastoo-1\0';
 export function visualProvider(state,cache,render) {
  const folder=resolve(state,'report-cards');
  mkdirSync(folder,{recursive:true,mode:0o700});

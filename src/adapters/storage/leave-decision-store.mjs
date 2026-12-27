@@ -24,15 +24,18 @@ const holding="'queued','claimed','applying','uncertain','confirmed','already-re
 const working="'queued','claimed','applying','uncertain'";
 
 export class LeaveDecisionStore {
- constructor(folder,{owner,now=Date.now,enableDecisions=false,busyMs=50}={}){
-  if(!privateId(owner)||typeof now!=='function'||!Number.isSafeInteger(busyMs)||busyMs<0||busyMs>4000)
+ constructor(folder,{owner,owners,now=Date.now,enableDecisions=false,busyMs=50}={}){
+  const allOwners=owners??[owner];
+  if(!privateId(owner)||!Array.isArray(allOwners)||!allOwners.length||
+     allOwners.some(id=>!privateId(id))||!allOwners.includes(owner)||
+     typeof now!=='function'||!Number.isSafeInteger(busyMs)||busyMs<0||busyMs>4000)
    throw new Error('invalid-leave-store-options');
   const base=resolve(folder),path=resolve(base,'leave-decisions.sqlite');
   mkdirSync(base,{recursive:true,mode:0o700});
   const mode=lstatSync(base);
   if(!mode.isDirectory()||(mode.mode&0o077)!==0)throw new Error('nonprivate-leave-state');
   for(const file of [path,path+'-wal',path+'-shm'])if(existsSync(file)&&!lstatSync(file).isFile())throw new Error('invalid-leave-state-file');
-  this.owner=owner;this.now=now;this.enabled=enableDecisions===true;
+  this.owner=owner;this.owners=new Set(allOwners);this.now=now;this.enabled=enableDecisions===true;
   this.db=new DatabaseSync(path);
   try{
    chmodSync(path,0o600);
@@ -58,7 +61,7 @@ export class LeaveDecisionStore {
   try{const out=fn();this.db.exec('COMMIT');return out;}
   catch(e){this.db.exec('ROLLBACK');throw e;}
  }
- sameOwner(owner){return typeof owner==='string'&&owner===this.owner;}
+ sameOwner(owner){return typeof owner==='string'&&this.owners.has(owner);}
  decisionAllowed(owner){return this.enabled&&this.sameOwner(owner);}
  snapshot(owner=this.owner){
   if(!this.sameOwner(owner))return null;

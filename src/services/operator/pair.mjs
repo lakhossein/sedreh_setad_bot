@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {Bale} from '../../adapters/bale/client.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
+import {resolveTokens} from '../../runtime/credentials.mjs';
 
 export async function run({env=process.env,io=console,now=Date.now,
   pinFor=()=>randomBytes(12).toString('hex'),baleFor=token=>new Bale(token)}={}) {
@@ -24,7 +25,7 @@ export async function run({env=process.env,io=console,now=Date.now,
 }
 
 export async function main(){
-  try{return await run();}
+  try{return await run({env:await resolveTokens(process.env,{need:['BALE_TOKEN']})});}
   catch{console.error('Pairing unavailable. Check the bot token and webhook.');return 1;}
 }
 if(isEntryPoint(import.meta.url))process.exitCode=await main();

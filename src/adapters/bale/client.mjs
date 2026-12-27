@@ -1,7 +1,7 @@
 import {call} from '../http/json-request.mjs';
 export class Bale {
   constructor(token, fetcher=fetch) {
-    if(!/^\d+:[\w-]+$/.test(token??'')) throw new Error('BALE_TOKEN');
+    if(!/^(?:\d+:[\w-]+|hsurr:[A-Za-z0-9_-]+)$/.test(token??'')) throw new Error('BALE_TOKEN');
     this.token=token; this.fetcher=fetcher;
   }
   do(operation,payload,form,timeout) {

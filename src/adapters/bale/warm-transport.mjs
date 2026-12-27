@@ -154,7 +154,7 @@ class Lane {
 export class WarmBaleTransport {
   constructor(token,{python='/usr/bin/python3',workerFile=worker,fetcher=fetch,
                     capacity=12,keepAliveMs=12000}={}) {
-    if(!/^[0-9]{1,32}:[A-Za-z0-9_-]{1,180}$/.test(token??'')||
+    if(!/^(?:[0-9]{1,32}:[A-Za-z0-9_-]{1,180}|hsurr:[A-Za-z0-9_-]{1,180})$/.test(token??'')||
        !Number.isInteger(capacity)||capacity<1||capacity>64||
        !Number.isInteger(keepAliveMs)||keepAliveMs<0||keepAliveMs>120000)
       throw new Error('Invalid Bale transport options');

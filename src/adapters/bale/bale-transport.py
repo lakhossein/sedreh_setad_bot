@@ -21,7 +21,7 @@ MUTATING = {'sendMessage', 'editMessageText', 'answerCallbackQuery'}
 
 class CurlLane:
     def __init__(self, token):
-        if not re.fullmatch(r'[0-9]{1,32}:[A-Za-z0-9_-]{1,180}', token):
+        if not re.fullmatch(r'(?:[0-9]{1,32}:[A-Za-z0-9_-]{1,180}|hsurr:[A-Za-z0-9_-]{1,180})', token):
             raise ValueError('invalid-token')
         self.token = token
         c = C.CDLL(ctypes.util.find_library('curl') or 'libcurl.so.4')
@@ -118,6 +118,12 @@ class CurlLane:
                     raise RuntimeError('curl-header')
                 headers = added
             opt(10002, C.c_char_p(url))               # URL
+            proxy = (os.environ.get('HTTPS_PROXY') or os.environ.get('https_proxy')
+                     or os.environ.get('ALL_PROXY') or os.environ.get('all_proxy'))
+            if proxy:
+                # libcurl does not read proxy env vars itself; on hosts where
+                # egress goes through a proxy this is the only route out.
+                opt(10004, C.c_char_p(os.fsencode(proxy)))  # PROXY
             number(47, 1)                            # POST
             if method in MUTATING:
                 opt(20012, read)                     # READFUNCTION

@@ -49,7 +49,7 @@ test('Card renderer rejects unknown, private, malformed and oversized input with
   }
 });
 
-test('Both PNG reports shape their Persian text with the exact bundled Vazirmatn faces', t => {
+test('Both PNG reports shape their Persian text with the exact bundled Parastoo faces', t => {
   const check = fileURLToPath(new URL('./assert-card-fonts.py', import.meta.url));
   const result = spawnSync('/usr/bin/python3', [check], {
     env: {...process.env, FONTCONFIG_FILE:'/nonexistent-fonts.conf'},

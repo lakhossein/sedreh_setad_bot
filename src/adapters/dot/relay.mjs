@@ -10,9 +10,9 @@ function validate(id, owner){
  if(!ID.test(String(id))||!CHANNEL.test(owner))throw new Error('invalid-identity');
 }
 export class Relay {
- constructor(state,owner, now=()=>Date.now()) {
-  if(!CHANNEL.test(owner))throw new Error('invalid-owner');
-  this.owner=owner;this.now=now;
+ constructor(state,owner, now=()=>Date.now(), owners=[owner]) {
+  if(!CHANNEL.test(owner)||owners.some(o=>!CHANNEL.test(o))||!owners.includes(owner))throw new Error('invalid-owner');
+  this.owner=owner;this.owners=owners;this.now=now;
   this.root=resolve(state,'relay');
   for(const kind of ['','pending','claimed','closed']){
    const path=resolve(this.root,kind);
@@ -50,7 +50,7 @@ export class Relay {
  }
  readClaim(id){
   const obj=JSON.parse(readFileSync(this.file('claimed',id),'utf8'));
-  if(obj.id!==String(id)||obj.owner!==this.owner||obj.channel!=='bale'||
+  if(obj.id!==String(id)||!this.owners.includes(obj.owner)||obj.channel!=='bale'||
      !Number.isFinite(obj.created)||typeof obj.text!=='string'||!short.test(obj.text)) throw new Error('invalid-job');
   return obj;
  }
@@ -63,12 +63,12 @@ export class Relay {
  }
  async reply(id,answer,client){
   if(typeof answer!=='string'||!answer.trim()||answer.length>3300)throw new Error('bad-answer');
-  this.readClaim(id);
+  const job=this.readClaim(id);
   // Persist and erase original request before the one external send. No automatic retries.
   writeFileSync(this.file('closed',id),JSON.stringify({id:String(id),status:'sending',when:this.now()}),{flag:'wx',mode:0o600,flush:true});
   unlinkSync(this.file('claimed',id));
   try{
-   const result=await client.send(this.owner,'پاسخ به درخواست '+id+'\n\n'+answer.trim());
+   const result=await client.send(job.owner,'پاسخ به درخواست '+id+'\n\n'+answer.trim());
    if(!Number.isSafeInteger(result?.message_id))throw new Error('not-confirmed');
    this.close(id,'sent');
    return 'sent';

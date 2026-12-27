@@ -21,6 +21,7 @@ import {makeScheduler} from './scheduler.mjs';
 import {makeMizitoJobs} from './mizito-jobs.mjs';
 import {pollForever} from './poll.mjs';
 import {lockState} from '../../runtime/state-guard.mjs';
+import {resolveTokens} from '../../runtime/credentials.mjs';
 import {createHeartbeat} from '../../runtime/health-heartbeat.mjs';
 
 export const FOREGROUND_SQLITE_WAIT_MS=50;
@@ -31,7 +32,7 @@ export async function runBot({
   runWorker=runJsonWorker,poll=pollForever,signal,log=console,mizitoRelease,
 }={}) {
   const config=botConfig(env);
-  const {owner,folder,live}=config;
+  const {owner,managers,folder,live}=config;
   const link=linkFor(env.BALE_TOKEN,{python:config.python});
   const closeLink=()=>link.close();
   signal?.addEventListener('abort',closeLink,{once:true});
@@ -48,20 +49,30 @@ export async function runBot({
     originals=new OriginalExports(folder,{busyMs:FOREGROUND_SQLITE_WAIT_MS});
     roster=new PersonnelRoster(folder,{busyMs:FOREGROUND_SQLITE_WAIT_MS});
     // The live composition is read-only: no queue grants, operator, or mutation adapter.
-    leaveDecisions=new LeaveDecisionStore(folder,{owner,busyMs:FOREGROUND_SQLITE_WAIT_MS});
+    leaveDecisions=new LeaveDecisionStore(folder,{owner,owners:managers,busyMs:FOREGROUND_SQLITE_WAIT_MS});
     const cache=makeCache(store,finto,{roster});
     store.recoverInterrupted();
     const visual=visualProvider(folder,cache,doc=>runWorker(config.python,reportWorker('render-card.py'),doc,{maxBytes:300000,timeoutMs:10000,env}));
     const responseCache=makeResponseCache();
-    const app=makeApp({
-      owner,bale,finto,cache,visual,responseCache,originals,roster,leaveDecisions,projectReports:config.projectReports,
-      background:new BackgroundJobs({parallel:1,capacity:8}),latest:latestProvider(folder,cache),
-      relay:config.bridge?new Relay(folder,owner):null,configured:config.configured,lookback:config.lookback,max:config.max,
+    const background=new BackgroundJobs({parallel:1,capacity:8});
+    // One app instance per manager: menu/session state stays separate per
+    // chat, while stores, cache and the background queue are shared.
+    // Scheduled scans and notifications run on the primary owner's app.
+    const apps=new Map(managers.map(manager=>[manager,makeApp({
+      owner:manager,bale,finto,cache,visual,responseCache,originals,roster,leaveDecisions,projectReports:config.projectReports,
+      background,latest:latestProvider(folder,cache),
+      relay:config.bridge?new Relay(folder,manager,undefined,managers):null,configured:config.configured,lookback:config.lookback,max:config.max,
       approver:live?async ({id,title,person})=>(await runWorker(config.browserPython,approvalWorker,
         {id,title,person:{personnel_code:person.personnel_code}},
         {maxBytes:1024,timeoutMs:55000,env,browser:true})).toString().trim()==='verified':null,
       attempted:state.attempted,remember:state.remember,
-    });
+    })]));
+    const primaryApp=apps.get(owner);
+    const app={
+      message:(message,updateId)=>apps.get(String(message?.chat?.id))?.message(message,updateId),
+      callback:(query,updateId)=>apps.get(String(query?.message?.chat?.id))?.callback(query,updateId),
+      scan:primaryApp.scan,
+    };
     const tick=makeScheduler({app,cache,visual,responseCache,state,innerCache:config.innerCache,innerScan:config.innerScan,log});
     log.log('Finto/Bale v'+VERSION+' ('+(live?'browser':'preview')+')');
     heartbeat=createHeartbeat(folder);
@@ -92,7 +103,7 @@ export async function main(){
   };
   const stopInt=halt(130),stopTerm=halt(143);
   process.once('SIGINT',stopInt);process.once('SIGTERM',stopTerm);
-  try{await runBot({signal:controller.signal});}
+  try{await runBot({env:await resolveTokens(process.env),signal:controller.signal});}
   catch{console.error('Startup or local state error. Check env, credentials, webhook and permissions.');return 1;}
   finally{process.removeListener('SIGINT',stopInt);process.removeListener('SIGTERM',stopTerm);}
   return 0;
