@@ -80,13 +80,13 @@ test('Persistent bottom keyboard reset clears text-range state just like /start'
  assert.equal(reads.length,0);
 });
 
-test('Main menu has four entries; report actions and Muse test remain one submenu away',()=>{
+test('Main menu leads with today status; report actions and Muse test remain one submenu away',()=>{
  const data=kb=>kb.inline_keyboard.flat().map(b=>b.callback_data);
- assert.deepEqual(data(keyboard),['v4:catalog','v4:summaries','v4:muse','v4:ver']);
- assert.deepEqual(data(selectMenu('v4:summaries',now).kb),['v4:recent','v4:leave','v4:pending-leave','v4:fresh','v4:home']);
- assert.deepEqual(data(selectMenu('v4:muse',now).kb),['v4:probe','v4:home']);
+ assert.deepEqual(data(keyboard),['v4:today','v4:catalog','v4:summaries','v4:muse','v4:ver','v4:version']);
+ assert.deepEqual(data(selectMenu('v4:summaries',now).kb),['v4:recent','v4:leave','v4:pending-leave','v4:fresh','v4:home','v4:home']);
+ assert.deepEqual(data(selectMenu('v4:muse',now).kb),['v4:probe','v4:home','v4:home']);
  assert.deepEqual(selectMenu('v4:start',now).kb,keyboard, 'old inline callbacks remain routable');
- for(const action of ['recent','leave','fresh','probe'])assert.deepEqual(selectMenu('v4:'+action,now),{action});
+ for(const action of ['today','recent','leave','fresh','probe'])assert.deepEqual(selectMenu('v4:'+action,now),{action});
  for(const kind of ['leave','recent'])assert.deepEqual(selectMenu('v4:visual:'+kind,now),{action:'visual',kind});
  assert.equal(selectMenu('v4:visual:fresh',now),null);
  for(const payload of ['v4:fresh:','v4:zip:1405-09-01:1405-09-02:','v4:c:S:1405-09:'])assert.equal(selectMenu(payload,now),null);

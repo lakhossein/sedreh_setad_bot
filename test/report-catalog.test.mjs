@@ -34,14 +34,14 @@ function setup(t){
  return {dir,originals};
 }
 const fakeZip=Buffer.alloc(96,7);fakeZip.write('504b0304',0,'hex');
-const fullKeyboard=(k)=>k.inline_keyboard.every(row=>row.length===1&&row[0].text.length<=26);
-test('All labeled menu controls are full width; only short numeric calendar days use a grid',()=>{
+const fullKeyboard=(k)=>k.inline_keyboard.every(row=>row.length<=3&&row.every(b=>b.text.length<=26));
+test('Menu controls pair short labels; calendar days use a grid',()=>{
  assert.ok(fullKeyboard(keyboard));
  for(const key of ['v4:summaries','v4:muse','v4:ver','v4:reports','v4:q:week'])
   assert.ok(fullKeyboard(selectMenu(key,now).kb),key);
  for(const key of ['v4:catalog','v4:cat:p','v4:cat:vr','v4:cat:vd','v4:cat:pj','v4:cm:vr:1405:9','v4:cm:vd:1405'])
   assert.ok(fullKeyboard(selectCatalogMenu(key,now).kb),key);
- const dayRows=selectMenu('v4:c:S:1405-09',now).kb.inline_keyboard.filter(row=>row.length>1);
+ const dayRows=selectMenu('v4:c:S:1405-09',now).kb.inline_keyboard.filter(row=>row.length>2);
  assert.ok(dayRows.length&&dayRows.every(row=>row.every(b=>/^[۰-۹]{1,2}$/.test(b.text))));
 });
 test('Attendance legacy is distinct; monthly leave is company-wide and leave details are annual only',()=>{

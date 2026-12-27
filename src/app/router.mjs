@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto';
 import { REPORT,allowed,jalali } from '../domain/attendance.mjs';
-import {HOME,RESTART,bottomKeyboard,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,summaryNav} from '../ui/menu.mjs';
+import {HOME,RESTART,bottomKeyboard,allowedCallback,keyboard,title,nav,rangeMenu,selectMenu,summaryNav,todayMenu} from '../ui/menu.mjs';
 import {stamp,parseReportRange} from '../domain/report-range.mjs';
 import {selectCatalogMenu,requestScope,confirmScope,catalogNav} from '../ui/catalog-menu.mjs';
 import {nameOf,personIdentity,reports,selectReport} from '../domain/report-catalog.mjs';
@@ -216,6 +216,16 @@ export function makeApp({bale,finto,owner,originals,roster,leaveDecisions,approv
         const result=relay.enqueue(updateId,'وضعیت نسخه');
         if(result==='queued')await bale.send(owner,'درخواست آزمون '+updateId+' ثبت شد و در صف پردازش Muse است. پاسخ در همین ربات می‌آید.',nav);
         if(result==='full')await bale.send(owner,'صف Muse پر است. آزمون ثبت نشد.',nav);
+      }else if(v.action==='today'){
+        const fa=x=>String(x).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
+        const leave=cache?.leave?.(), incomplete=cache?.incomplete?.(), approval=cache?.approval?.();
+        const line=(label,value,captured)=>label+': '+(value===null?'داده‌ای نیست':fa(value))+
+          (captured?' (ثبت '+stamp(captured)+')':'');
+        await showMenu(query,{text:'منوی اصلی ← وضعیت امروز\n'+
+          line('مرخصی معلق',leave?.data?.count??null,leave?.captured)+'\n'+
+          line('تردد ناقص این ماه (نفر)',incomplete?.data?.people?.length??null,incomplete?.captured)+'\n'+
+          'آخرین تأییدهای تردد: '+(approval?'ثبت '+stamp(approval.captured):'داده‌ای نیست'),
+          kb:todayMenu});
       }else if(v.action==='recent'||v.action==='leave'){
         const get=()=>{
           const result=latest?.(v.action);
