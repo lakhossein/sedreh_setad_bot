@@ -1,8 +1,8 @@
 // Report-only logic. No request approval controls or write operations are imported here.
 import { jalali,normalize,TZ,periodDays } from './attendance.mjs';
+import {fa} from './fa.mjs';
 
 const fold=s=>String(s??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').replace(/\s+/gu,' ').trim();
-const fa=s=>String(s).replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[Number(n)]);
 const month=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 const KIND=/^مرخصی(?:\s|$|[(:])/u;
 const dateTime=/^(1[34]\d\d)[\/-](0[1-9]|1[0-2])[\/-](0[1-9]|[12]\d|3[01])(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/u;

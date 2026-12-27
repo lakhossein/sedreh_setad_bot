@@ -1,14 +1,13 @@
 import { VERSION,jalali,periodDays } from '../domain/attendance.mjs';
 import {parseReportRange} from '../domain/report-range.mjs';
+import {fa} from '../domain/fa.mjs';
+import {cb,board} from './keyboard.mjs';
 
 export const HOME='منوی اصلی';
 export const RESTART='شروع مجدد';
 export const bottomKeyboard={keyboard:[[{text:RESTART}]],resize_keyboard:true,one_time_keyboard:false,is_persistent:true};
 const D=86400000;
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-const fa=s=>String(s).replace(/[0-9]/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n]);
-const cb=(text,data)=>({text,callback_data:'v4:'+data});
-const board=(...inline_keyboard)=>({inline_keyboard});
 const slash=s=>s.replaceAll('-','/');
 const dash=s=>s.replaceAll('/','-');
 const M=/^1[34]\d\d-(0[1-9]|1[0-2])$/;
@@ -20,7 +19,7 @@ export const keyboard=board([cb('وضعیت امروز','today')],
   [cb('خروجی‌های فینتو','catalog'),cb('گزارش‌ها','summaries')],
   [cb('درخواست به Muse','muse')],
   [cb('راهنما','ver'),cb('نسخهٔ ربات','version')]);
-export const brand='بازوی ستاد سدره';
+const brand='بازوی ستاد سدره';
 export const handle='sedreh_setad_bot';
 export const title=brand+' | نسخهٔ '+VERSION;
 export const nav=board([h()]);

@@ -1,2 +1,2 @@
-// Compatibility path. Implementation: src/adapters/dot/relay.mjs.
-export * from './src/adapters/dot/relay.mjs';
+// Compatibility path. Implementation: src/adapters/relay/relay.mjs.
+export * from './src/adapters/relay/relay.mjs';

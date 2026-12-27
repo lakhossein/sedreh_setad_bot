@@ -1,12 +1,11 @@
 import {jalali} from '../domain/attendance.mjs';
+import {fa} from '../domain/fa.mjs';
+import {cb,board} from './keyboard.mjs';
 import {navRow,rangeMenu,selectMenu} from './menu.mjs';
 import {monthOf,readableMonth,reports,titleForReport} from '../domain/report-catalog.mjs';
 
 const kinds={p:'performance',vr:'vacation-report',vd:'vacation-details',pj:'project-report'};
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-const fa=s=>String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
-const cb=(text,key)=>({text,callback_data:'v4:'+key});
-const board=(...inline_keyboard)=>({inline_keyboard});
 const back=cb('بازگشت','catalog');
 const fresh=cb('باز کردن فهرست خروجی‌ها','catalog');
 const catalog={

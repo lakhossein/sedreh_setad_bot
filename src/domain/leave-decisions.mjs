@@ -81,7 +81,7 @@ export function activeLeaveTypes(config) {
  if(!out.size||out.size>30)throw new Error('no-verified-active-leave-type');
  return out;
 }
-export function decisionRange(now) {
+function decisionRange(now) {
  if(!Number.isSafeInteger(now)||now<0)throw new Error('bad-leave-snapshot-clock');
  return {from:jalali(new Date(now-30*dayMs)),to:jalali(new Date(now+30*dayMs))};
 }
@@ -133,7 +133,7 @@ export function exactObservation(value) {
  return decisionRecord(value.item);
 }
 
-export const outcomeLabel=Object.freeze({
+const outcomeLabel=Object.freeze({
  queued:'در صف بررسی', claimed:'در حال بازبینی فینتو', applying:'در انتظار راستی‌آزمایی',
  confirmed:'وضعیت نهایی در فینتو تأیید شد', 'already-resolved':'قبلاً تعیین تکلیف شده بود؛ تغییری انجام نشد',
  'different-outcome':'وضعیت فینتو با انتخاب شما متفاوت است', expired:'مهلت گذشته؛ تصمیم تازه لازم است',

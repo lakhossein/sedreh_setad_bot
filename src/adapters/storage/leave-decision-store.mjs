@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {validRange} from '../../domain/report-range.mjs';
 import {ACTION_LABEL,TERMINAL,digest,exactObservation,readPendingLeaves,stableId} from '../../domain/leave-decisions.mjs';
 
-export const FRESH_LEAVE_MS=3*60_000;
+const FRESH_LEAVE_MS=3*60_000;
 const CONFIRM_MS=5*60_000;
 const EXPLICIT_GRANT_MS=30*60_000;
 const CLAIM_MS=2*60_000;

@@ -11,7 +11,7 @@ export function validRange(r){
 }
 
 
-export const REPORT_SEGMENT_DAYS=93;
+const REPORT_SEGMENT_DAYS=93;
 const DAY=86400000;
 // A user's requested window is separate from a single verified vendor window.
 export const parseReportRange=text=>parseRange(text,{maxDays:Infinity});

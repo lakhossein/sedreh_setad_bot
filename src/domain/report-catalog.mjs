@@ -11,7 +11,7 @@ const defs={
 export const reports=Object.freeze(Object.fromEntries(Object.entries(defs).map(([kind,v])=>
  [kind,Object.freeze({...v,files:Object.freeze(v.files), scopes:Object.freeze(v.scopes??[]),source:base+v.path})])));
 const iso=/^\d{4}-\d{2}-\d{2}$/;
-export const officialId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
+const officialId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
 export function nameOf(value){
  if(typeof value!=='string'||value.length>135||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value))throw new Error('invalid-report-scope-name');
  const name=value.normalize('NFKC').replace(/\s+/gu,' ').trim();
@@ -23,7 +23,7 @@ export function personIdentity(value){
     !/^[\p{L}\p{N}_-]+$/u.test(value.code))throw new Error('invalid-roster-identity');
  return {id:value.id,name:nameOf(value.name),code:value.code};
 }
-export function yearOf(year){
+function yearOf(year){
  if(!Number.isInteger(year)||year<1300||year>1499)throw new Error('invalid-report-year');
  return year;
 }

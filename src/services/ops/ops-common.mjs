@@ -3,13 +3,13 @@ import {resolve} from 'node:path';
 import {Bale} from '../../adapters/bale/client.mjs';
 import {jalali,dateValue,minutes} from '../../domain/attendance.mjs';
 export const DAY=86400000;
-export const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+export {fa} from '../../domain/fa.mjs';
 export const faDate=s=>fa(String(s).replaceAll('-','/'));
 export const hm=min=>fa(Math.floor(min/60))+':'+fa(String(min%60).padStart(2,'0'));
 export function loadMapping(env){
   return JSON.parse(readFileSync(resolve(env.STATE_DIR,'mizito-mapping.json'),'utf8'));
 }
-export function managerIds(env){
+function managerIds(env){
   return [...new Set([env.BALE_OWNER_ID,...(env.BALE_MANAGER_IDS??'').split(',').map(x=>x.trim()).filter(Boolean)])];
 }
 export async function sendManagers(env,text){
@@ -25,7 +25,7 @@ export function jalaliMonth(offset=0,now=new Date()){
   const to=jalali(new Date(dateValue(`${fy}/${String(fm).padStart(2,'0')}/01`)[1]-DAY));
   return {from,to,year:ny,month:nm};
 }
-export const unitOf=member=>member.manager??member.name;
+const unitOf=member=>member.manager??member.name;
 export function summarize(rows){
   let duty=0,present=0,absent=0,overtime=0,leave=0,incomplete=0;
   for(const row of rows??[]){

@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {Relay} from '../../adapters/dot/relay.mjs';
+import {Relay} from '../../adapters/relay/relay.mjs';
 import {Bale} from '../../adapters/bale/client.mjs';
 import {isEntryPoint} from '../../runtime/entrypoint.mjs';
 import {lockState} from '../../runtime/state-guard.mjs';

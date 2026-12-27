@@ -69,6 +69,14 @@ export class OriginalExports {
  size(){
   return this.db.prepare(`SELECT (SELECT COUNT(*) FROM jobs WHERE ${active})+(SELECT COUNT(*) FROM catalog_jobs WHERE ${active}) AS n`).get().n;
  }
+ // Latest stored export lookup for ready-file menus; keeps SQL inside the adapter.
+ latestRangeKey(cutoff){
+  return this.db.prepare('SELECT range_key FROM files WHERE captured>=? ORDER BY captured DESC LIMIT 1').get(cutoff)?.range_key??null;
+ }
+ latestSelection(kind,cutoff){
+  const row=this.db.prepare("SELECT selection FROM catalog_files WHERE captured>=? AND json_extract(selection,'$.kind')=? ORDER BY captured DESC LIMIT 1").get(cutoff,kind);
+  return row?JSON.parse(row.selection):null;
+ }
  request(id,range,{reuse=false}={}){
   const r=validReportRange(range), t=this.now(), job=idOf(id);
   return this.transaction(()=>{

@@ -7,7 +7,7 @@ import {makeApp} from '../app.mjs';
 import {runBot} from '../src/services/bot/main.mjs';
 import {dispatchBatch} from '../src/services/bot/poll.mjs';
 import {LeaveDecisionStore} from '../src/adapters/storage/leave-decision-store.mjs';
-import {activeLeaveTypes,decisionRecord,readPendingLeaves} from '../src/domain/leave-decisions.mjs';
+import {activeLeaveTypes,readPendingLeaves} from '../src/domain/leave-decisions.mjs';
 import {processExplicitLeaveDecision,reconcileExplicitLeaveDecision} from '../src/services/leave-decisions/protocol.mjs';
 
 const at=Date.parse('2026-12-12T14:30:00Z');

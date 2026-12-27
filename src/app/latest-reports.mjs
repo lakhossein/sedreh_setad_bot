@@ -2,7 +2,7 @@ import { readFileSync,readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {stamp,snapshotTime} from '../domain/report-range.mjs';
 import { TZ,jalali } from '../domain/attendance.mjs';
-const fa=x=>String(x).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
+import {fa} from '../domain/fa.mjs';
 function clamp(lines,heading){
  const all=[];let batch=heading;
  for(const line of lines){

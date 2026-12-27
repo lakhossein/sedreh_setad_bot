@@ -5,12 +5,12 @@ import {request} from 'node:http';
 // real credential on approved hosts. When BALE_TOKEN / FINTO_TOKEN are set in
 // the environment (the documented standalone deployment) they win and no
 // surrogate is fetched.
-export const SURROGATE_CONNECTORS=Object.freeze({
+const SURROGATE_CONNECTORS=Object.freeze({
   BALE_TOKEN:'custom.bale-sedreh-setad',
   FINTO_TOKEN:'custom.finto',
 });
 
-export function fetchSurrogate(name,{
+function fetchSurrogate(name,{
   socketPath=process.env.JARVIS_AUTHD_SOCK||'/run/hatch/auth/authd.sock',timeoutMs=5000,
 }={}) {
   return new Promise((resolve,reject)=>{

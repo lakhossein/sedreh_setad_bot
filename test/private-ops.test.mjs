@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {SnapshotStore} from '../src/adapters/storage/snapshots.mjs';
 import {OriginalExports} from '../src/adapters/finto/original-exports.mjs';
-import {Relay} from '../src/adapters/dot/relay.mjs';
+import {Relay} from '../src/adapters/relay/relay.mjs';
 import {resetRequests} from '../src/services/ops/reset-requests.mjs';
 import {inspectHealth,runWatchdog} from '../src/services/ops/watchdog.mjs';
 import {createHeartbeat,HEARTBEAT_FILE,processIdentity} from '../src/runtime/health-heartbeat.mjs';

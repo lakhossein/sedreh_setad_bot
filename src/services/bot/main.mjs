@@ -2,7 +2,7 @@ import {Bale} from '../../adapters/bale/client.mjs';
 import {WarmBaleTransport} from '../../adapters/bale/warm-transport.mjs';
 import {Finto} from '../../adapters/finto/client.mjs';
 import {OriginalExports} from '../../adapters/finto/original-exports.mjs';
-import {Relay} from '../../adapters/dot/relay.mjs';
+import {Relay} from '../../adapters/relay/relay.mjs';
 import {SnapshotStore,makeCache} from '../../adapters/storage/snapshots.mjs';
 import {PersonnelRoster} from '../../adapters/storage/personnel-roster.mjs';
 import {LeaveDecisionStore} from '../../adapters/storage/leave-decision-store.mjs';

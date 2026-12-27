@@ -8,7 +8,7 @@ import { reportWorker } from '../../runtime/locations.mjs';
 import { runJsonWorker } from '../../runtime/json-worker.mjs';
 import { isEntryPoint } from '../../runtime/entrypoint.mjs';
 
-export const KINDS = Object.freeze(['attendance', ...Object.keys(reports)]);
+const KINDS = Object.freeze(['attendance', ...Object.keys(reports)]);
 const MAX_INPUT = 500_000;
 const MAX_PACKAGE = 44_000_000;
 const HEAD = '504b0304';
@@ -26,7 +26,7 @@ function verifySet(batch) {
   if (new Set(kinds).size !== KINDS.length || KINDS.some(kind => !kinds.includes(kind))) throw new Error('unexpected-report-set');
   return batch;
 }
-export function safeBytes(root, row) {
+function safeBytes(root, row) {
   if (!/^[a-f0-9]{64}\.(xlsx|zip)$/.test(row.name) || basename(row.name) !== row.name ||
       row.name.split('.')[0] !== row.sha256 || !Number.isSafeInteger(row.size) || row.size < 64 || row.size > MAX_PACKAGE)
     throw new Error('invalid-seed-file');
@@ -51,7 +51,7 @@ function placeFile(root, row, bytes, temporary) {
   } finally { unlinkSync(temp); }
 }
 
-export const UPSERT = {
+const UPSERT = {
   files: `INSERT INTO files VALUES(?,?,?,?,?,?) ON CONFLICT(range_key) DO UPDATE SET
     captured=excluded.captured,name=excluded.name,sha256=excluded.sha256,size=excluded.size,people=excluded.people
     WHERE excluded.captured>=files.captured`,

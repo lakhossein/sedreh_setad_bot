@@ -1,13 +1,13 @@
 import {randomBytes} from 'node:crypto';
 import {stamp} from '../domain/report-range.mjs';
 import {personIdentity} from '../domain/report-catalog.mjs';
+import {fa} from '../domain/fa.mjs';
 
 const PAGE=8;
 const TEN_MINUTES=10*60_000;
 const MAX_AGE=24*60*60_000;
 const MAX_PEOPLE=1000;
-const fa=x=>String(x).replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n]);
-const back={text:'بازگشت به خروجی‌های فینتو',callback_data:'v4:catalog'};
+const back={text:'بازگشت',callback_data:'v4:catalog'};
 const line=(text,id,action,n)=>[{text,callback_data:'v4:ps:'+id+':'+action+':'+n}];
 const clipped=(s,len)=>Array.from(s).length<=len?s:Array.from(s).slice(0,len-1).join('')+'…';
 

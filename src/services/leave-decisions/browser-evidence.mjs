@@ -4,7 +4,7 @@ const origin='https://attendance.finto.ir';
 const actions=['approve','reject'];
 const stages=['pending','approved','rejected'];
 const maxProfileAge=30*86400_000;
-export const observationAgeMs=15_000;
+const observationAgeMs=15_000;
 const unsafe=/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u;
 const label=x=>typeof x==='string'&&!!x.trim()&&x===x.trim()&&x.length<=150&&!unsafe.test(x);
 const tabRef=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);

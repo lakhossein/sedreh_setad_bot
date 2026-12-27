@@ -21,14 +21,14 @@ export function latestOriginal(originals,code) {
   if(!originals||!kind||kind==='incomplete')return null;
   const cutoff=originals.now()-7*86_400_000;
   if (kind==='attendance') {
-    const row=originals.db.prepare('SELECT range_key FROM files WHERE captured>=? ORDER BY captured DESC LIMIT 1').get(cutoff);
-    if(!row)return null;
-    const [from,to]=row.range_key.split(':');
+    const key=originals.latestRangeKey(cutoff);
+    if(!key)return null;
+    const [from,to]=key.split(':');
     return {range:validRange({from,to})};
   }
-  const row=originals.db.prepare("SELECT selection FROM catalog_files WHERE captured>=? AND json_extract(selection,'$.kind')=? ORDER BY captured DESC LIMIT 1").get(cutoff,kind);
-  if(!row||!Object.hasOwn(reports,kind))return null;
-  return {spec:selectReport(JSON.parse(row.selection))};
+  const selection=originals.latestSelection(kind,cutoff);
+  if(!selection||!Object.hasOwn(reports,kind))return null;
+  return {spec:selectReport(selection)};
 }
 export function incompleteView(snapshot) {
   if(!snapshot)return {text:'هنوز گزارش تأییدشدهٔ تردد ناقص ذخیره نشده است.',kb:kb(back)};
