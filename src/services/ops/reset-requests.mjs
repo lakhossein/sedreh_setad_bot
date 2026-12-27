@@ -121,7 +121,9 @@ function inspectSqliteReadPlan(folder){
     try{privateFile(path);return lstatSync(path,{bigint:true});}
     catch(e){if(e.code==='ENOENT')return null;throw e;}
   };
-  const stamp=st=>st?[st.dev,st.ino,st.mtimeNs,st.ctimeNs,st.size].join(':'):'';
+  // ctime is excluded: opening a WAL database read-only updates the -wal
+  // file's ctime without changing content, which would fail every dry-run.
+  const stamp=st=>st?[st.dev,st.ino,st.mtimeNs,st.size].join(':'):'';
   return Object.fromEntries(Object.entries(files).map(([key,name])=>{
     const file=join(folder,name);
     privateFile(file);
