@@ -59,7 +59,7 @@ test('delivery is per person, official original only, correct hashtags and dedup
   for(const m of f.messages) {
     assert.equal(m.conversationId,'dm-'+m.personId);
     assert.deepEqual(m.files.map(f=>f.artifactId),[m.personId+'-pdf']);
-    assert.match(m.text,/سلام روز بخیر\n#بات_ستاد_سدره #بازبینی_میانه_ماه ساعات کاری/);
+    assert.match(m.text,/سلام روز بخیر\nساعات کاری #بازبینی_میانه_ماه/);assert.ok(m.text.endsWith('\n#بات_ستاد_سدره'));
   }
   assert.equal(statSync(join(f.dir,'personnel-hours.sqlite')).mode & 0o777,0o600);
   f.reopen();
@@ -107,7 +107,7 @@ test('missing-hours message excludes incomplete punches, excused and nonworking 
   }});
   assert.deepEqual(await f.build()(reminder,options),[{kind:'missing-hours',sent:1,skipped:1,unavailable:0,uncertain:0}]);
   assert.deepEqual(f.messages[0].files,[]);
-  assert.equal(f.messages[0].text,'#بات_ستاد_سدره سلام وقت بخیر ساعات کاری مربوط به روزهای ۱۴۰۵/۰۹/۲۳ ثبت نشده است.');
+  assert.equal(f.messages[0].text,'سلام وقت بخیر ساعات کاری مربوط به روزهای ۱۴۰۵/۰۹/۲۳ ثبت نشده است.\n#بات_ستاد_سدره');
 });
 
 test('an incomplete snapshot, concurrent worker or uncertain delivery never triggers a replay',async t=>{

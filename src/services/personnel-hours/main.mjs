@@ -94,11 +94,11 @@ function validRecipient(recipient, person) {
 
 function reportMessage(plan) {
   const mid = plan.kind === 'mid-month';
-  return `سلام روز بخیر\n${tag}${mid ? ' #بازبینی_میانه_ماه' : ''} ساعات کاری\n${persian(plan.range.from)} تا ${persian(plan.range.to)}`;
+  return `سلام روز بخیر\nساعات کاری${mid ? ' #بازبینی_میانه_ماه' : ''}\n${persian(plan.range.from)} تا ${persian(plan.range.to)}\n${tag}`;
 }
 
 function missingMessage(dates) {
-  return `${tag} سلام وقت بخیر ساعات کاری مربوط به روزهای ${dates.map(persian).join('، ')} ثبت نشده است.`;
+  return `سلام وقت بخیر ساعات کاری مربوط به روزهای ${dates.map(persian).join('، ')} ثبت نشده است.\n${tag}`;
 }
 
 // Adapter contract: officialAttendance must use the original verified Finto exports
