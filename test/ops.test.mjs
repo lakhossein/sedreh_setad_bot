@@ -62,3 +62,16 @@ test('alertRows: net shortage over 2h, incomplete punch, Friday/holiday work',()
     [['friday','09:00','13:00',240,'مدیر'],['friday','10:00','12:00',120,'مدیر']]);
   assert.equal(out.holidayWork[1].holiday_text,'تعطیل رسمی');
 });
+
+import {healthReport} from '../src/services/ops/health-check.mjs';
+import {readFileSync} from 'node:fs';
+
+test('healthReport names failed parts and health check sends no Bale alert',()=>{
+  assert.deepEqual(healthReport({bot:true,finto:true,bale:true}),
+    {ok:true,checks:{bot:true,finto:true,bale:true},failed:[]});
+  assert.deepEqual(healthReport({bot:false,finto:true,bale:false}).failed,
+    ['ربات بله','API بله']);
+  assert.equal(healthReport({bot:true,finto:false,bale:true}).ok,false);
+  const src=readFileSync(new URL('../src/services/ops/health-check.mjs',import.meta.url),'utf8');
+  assert.ok(!src.includes('sendManagers'),'health check must not message managers in Bale');
+});
