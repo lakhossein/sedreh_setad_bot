@@ -4,7 +4,6 @@ const dayMs = 86_400_000;
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
 });
-const tag = '#بات_ستاد_سدره';
 const hourPattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const id = value => typeof value === 'string' && value.trim() === value &&
   value.length > 0 && value.length <= 128 && !/[\p{C}\s]/u.test(value);
@@ -94,11 +93,11 @@ function validRecipient(recipient, person) {
 
 function reportMessage(plan) {
   const mid = plan.kind === 'mid-month';
-  return `سلام روز بخیر\nساعات کاری${mid ? ' #بازبینی_میانه_ماه' : ''}\n${persian(plan.range.from)} تا ${persian(plan.range.to)}\n${tag}`;
+  return `سلام روز بخیر\nساعات کاری${mid ? ' #بازبینی_میانه_ماه' : ''}\n${persian(plan.range.from)} تا ${persian(plan.range.to)}`;
 }
 
 function missingMessage(dates) {
-  return `سلام وقت بخیر ساعات کاری مربوط به روزهای ${dates.map(persian).join('، ')} ثبت نشده است.\n${tag}`;
+  return `سلام وقت بخیر ساعات کاری مربوط به روزهای ${dates.map(persian).join('، ')} ثبت نشده است.`;
 }
 
 // Adapter contract: officialAttendance must use the original verified Finto exports
