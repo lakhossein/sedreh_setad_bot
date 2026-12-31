@@ -63,8 +63,11 @@ test('alertRows: net shortage over 2h, incomplete punch, Friday/holiday work',()
   assert.equal(out.holidayWork[1].holiday_text,'تعطیل رسمی');
 });
 
-import {healthReport} from '../src/services/ops/health-check.mjs';
-import {readFileSync} from 'node:fs';
+import {healthReport,appendHealthHistory,readHealthHistory,
+  summarizeHealthHistory,formatHealthSummaryFa} from '../src/services/ops/health-check.mjs';
+import {readFileSync,mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 test('healthReport names failed parts and health check sends no Bale alert',()=>{
   assert.deepEqual(healthReport({bot:true,finto:true,bale:true}),
@@ -74,4 +77,28 @@ test('healthReport names failed parts and health check sends no Bale alert',()=>
   assert.equal(healthReport({bot:true,finto:false,bale:true}).ok,false);
   const src=readFileSync(new URL('../src/services/ops/health-check.mjs',import.meta.url),'utf8');
   assert.ok(!src.includes('sendManagers'),'health check must not message managers in Bale');
+});
+
+test('health history appends, prunes past 14 days and summarizes 24h',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'health-'));
+  const now=new Date('2026-12-31T09:00:00+03:30');
+  const ok=healthReport({bot:true,finto:true,bale:true});
+  const bad=healthReport({bot:false,finto:true,bale:false});
+  appendHealthHistory(dir,ok,new Date(now.getTime()-15*24*3600000)); // pruned later
+  appendHealthHistory(dir,ok,new Date('2026-12-30T10:00:00+03:30'));
+  appendHealthHistory(dir,bad,new Date('2026-12-31T02:00:00+03:30'));
+  appendHealthHistory(dir,bad,new Date('2026-12-31T03:00:00+03:30'));
+  appendHealthHistory(dir,ok,new Date('2026-12-31T04:00:00+03:30'));
+  const entries=readHealthHistory(dir);
+  assert.equal(entries.length,4);
+  const s=summarizeHealthHistory(entries,now);
+  assert.equal(s.checks,4);
+  assert.equal(s.failures,2);
+  assert.deepEqual(s.parts,{'ربات بله':2,'API بله':2});
+  assert.equal(s.ranges.length,1);
+  assert.deepEqual(s.ranges[0].failed,['ربات بله','API بله']);
+  assert.ok(formatHealthSummaryFa(s).includes('2 خرابی'));
+  assert.equal(formatHealthSummaryFa(summarizeHealthHistory(
+    [{at:now.toISOString(),ok:true,checks:{},failed:[]}],now)),
+    'سلامت ۲۴ ساعت گذشته: همه بررسی‌ها سالم.');
 });
