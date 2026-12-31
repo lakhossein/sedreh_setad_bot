@@ -31,3 +31,34 @@ test('summarize counts duty, leave, incomplete',()=>{
   ]);
   assert.deepEqual(s,{duty:3,present:540,absent:540,overtime:90,leave:1,incomplete:1});
 });
+
+import {alertRows} from '../src/services/ops/attendance-alerts.mjs';
+
+test('alertRows: net shortage over 2h, incomplete punch, Friday/holiday work',()=>{
+  const t=(h,m)=>({hour:String(h),minute:String(m)});
+  const base={shift_duty_time:t(8,0),absent_time:t(0,0),total_add_work_time:t(0,0),
+    vacation_time:t(0,0),sick_leave_time:t(0,0),present_time:t(8,0),
+    holiday:{is_holiday:false,text:null},entrances:[{enter:'08:00',exit:'16:00'}]};
+  // 2026-12-25 is a Friday; 2026-12-28 Monday; 2026-12-29 Tuesday.
+  const rows=[
+    {...base,date:'2026-12-28',absent_time:t(3,30),total_add_work_time:t(1,0)}, // net 150 -> shortage
+    {...base,date:'2026-12-29',absent_time:t(3,0),total_add_work_time:t(1,0)},  // net 120 -> no
+    {...base,date:'2026-12-30',absent_time:t(8,0),vacation_time:t(8,0)},        // full leave -> no
+    {...base,date:'2026-12-31',entrances:[{enter:'08:00',exit:null}]},          // incomplete exit
+    {...base,date:'2026-12-25',present_time:t(4,0),
+      entrances:[{enter:'09:00',exit:'13:00'}]},                                // Friday work
+    {...base,date:'2027-01-01',holiday:{is_holiday:true,text:'تعطیل رسمی'},
+      present_time:t(2,0),entrances:[{enter:'10:00',exit:'12:00'}]}            // holiday work (also Friday)
+  ];
+  const members=[{name:'الف',manager:'مدیر',finto_person_id:'p1'},
+    {name:'بدون فینتو',manager:'مدیر',finto_person_id:null}];
+  const out=alertRows(members,[{person_id:'p1',timesheet:rows}],
+    {from:'1405/10/01',to:'1405/10/31'});
+  assert.equal(out.shortage.length,1);
+  assert.equal(out.shortage[0].net_minutes,150);
+  assert.deepEqual(out.incomplete.map(r=>r.missing),['exit']);
+  assert.equal(out.holidayWork.length,2);
+  assert.deepEqual(out.holidayWork.map(r=>[r.kind,r.start,r.end,r.total_minutes,r.manager]),
+    [['friday','09:00','13:00',240,'مدیر'],['friday','10:00','12:00',120,'مدیر']]);
+  assert.equal(out.holidayWork[1].holiday_text,'تعطیل رسمی');
+});
